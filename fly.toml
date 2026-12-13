@@ -1,0 +1,30 @@
+app = "smokerz-daily-claimer"
+primary_region = "ord"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "3080"
+  CLAIMER_DB_PATH = "/app/data/claimer.db"
+  JITTER_MIN_SEC = "90"
+  JITTER_MAX_SEC = "600"
+  CAPTCHA_PROVIDER = "none"
+
+[mounts]
+  source = "claimer_data"
+  destination = "/app/data"
+
+[http_service]
+  internal_port = 3080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "15s"
+    method = "GET"
+    path = "/health"

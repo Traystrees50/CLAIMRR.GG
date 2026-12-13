@@ -1,0 +1,27 @@
+{
+  "name": "smokerz-daily-claimer",
+  "version": "1.0.0",
+  "description": "10-site daily bonus & reload automation suite (Tampermonkey + 24/7 Playwright Worker + SQLite Sync API + Discord.js v14 Bot)",
+  "type": "module",
+  "main": "worker/claimer-worker.js",
+  "scripts": {
+    "login": "node worker/claimer-worker.js --login",
+    "worker": "node worker/claimer-worker.js",
+    "api": "node server/sync-api.js",
+    "deploy-commands": "node bot/deploy-commands.js",
+    "bot": "node bot/index.js",
+    "start:all": "node start-all.js"
+  },
+  "keywords": ["automation", "playwright", "tampermonkey", "discord-bot", "sqlite"],
+  "author": "traystrees50",
+  "license": "MIT",
+  "dependencies": {
+    "better-sqlite3": "^11.6.0",
+    "cors": "^2.8.5",
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "node-cron": "^3.0.3",
+    "playwright": "^1.49.1"
+  }
+}
