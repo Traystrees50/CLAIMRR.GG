@@ -1,0 +1,10 @@
+# Keep secrets and state OUT of the Docker build context.
+.env
+.env.local
+data/
+node_modules/
+.git/
+*.db
+*.db-shm
+*.db-wal
+fly.toml
