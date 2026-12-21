@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smokerz Sektion Daily Claimer — Live Dashboard</title>
+<style>
+:root {
+  --bg: #0a0c10; --panel: #12151c; --border: #1e2430;
+  --neon: #00ff9f; --cyan: #00d4ff; --warn: #ffaa00; --danger: #ff3366;
+  --text: #e0e6ed; --muted: #7a8494;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; line-height: 1.4; }
+header { background: linear-gradient(90deg, #0d1117, #12151c); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.logo { font-size: 1.4rem; font-weight: 700; color: var(--neon); letter-spacing: 1px; }
+.logo span { color: var(--cyan); }
+.status-pill { padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; border: 1px solid var(--muted); color: var(--muted); }
+.status-pill.online { background: #0d2a1f; color: var(--neon); border-color: var(--neon); }
+.status-pill.offline { background: #2a0d15; color: var(--danger); border-color: var(--danger); }
+.container { max-width: 1100px; margin: 0 auto; padding: 16px; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.panel h2 { font-size: 0.95rem; color: var(--cyan); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+label { display: block; font-size: 0.8rem; color: var(--muted); margin: 8px 0 4px; }
+input { width: 100%; background: #0d1117; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 0.85rem; }
+button { background: #0d2a1f; color: var(--neon); border: 1px solid var(--neon); border-radius: 6px; padding: 8px 16px; cursor: pointer; font-weight: 600; margin-top: 12px; }
+button:hover { background: #124030; }
+table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+th, td { padding: 8px 6px; text-align: left; border-bottom: 1px solid #1a1f2a; }
+th { color: var(--cyan); font-weight: 600; }
+.badge { font-size: 0.7rem; padding: 2px 8px; border-radius: 10px; }
+.badge.ok { background: #0d2a1f; color: var(--neon); }
+.badge.pending { background: #2a220d; color: var(--warn); }
+.badge.fail { background: #2a0d15; color: var(--danger); }
+.badge.none { background: #1a1f2a; color: var(--muted); }
+.timer { font-family: monospace; color: var(--neon); }
+.muted { color: var(--muted); font-size: 0.8rem; }
+#msg { margin-top: 10px; font-size: 0.8rem; }
+footer { text-align: center; padding: 20px; color: var(--muted); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">SMOKERZ SEKTION <span>// DAILY CLAIMER — LIVE</span></div>
+  <div id="pill" class="status-pill">● CONNECTING…</div>
+</header>
+
+<div class="container">
+  <div class="panel" id="setup">
+    <h2>Connect to your Sync API</h2>
+    <p class="muted">Your API URL and Sync Key stay in this browser (localStorage). They are never sent anywhere except directly to your own Sync API.</p>
+    <label for="url">Sync API URL</label>
+    <input id="url" placeholder="https://smokerz-daily-claimer.onrender.com">
+    <label for="key">Sync Key (X-Sync-Key)</label>
+    <input id="key" type="password" placeholder="paste your SYNC_API_KEY">
+    <button id="save">Connect</button>
+    <div id="msg" class="muted"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Platform Cooldowns — live from SQLite</h2>
+    <table>
+      <thead><tr><th>#</th><th>Platform</th><th>Key</th><th>Status</th><th>Next claim</th><th>Source</th><th>Updated</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p class="muted" id="empty" hidden>No claim data yet — sites appear here as the worker / userscript records cooldowns.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Service</h2>
+    <table>
+      <tbody>
+        <tr><td>API health</td><td id="health" class="muted">—</td></tr>
+        <tr><td>Service time</td><td id="time" class="muted">—</td></tr>
+        <tr><td>Dashboard refresh</td><td class="muted">every 30s</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<footer>
+  Shows only real data from the Sync API (/health, /api/cooldowns). No simulated stats.
+  Single-account per site; no CAPTCHA solving or anti-detection features — by design.
+</footer>
+
+<script>
+const SITES = [
+  ['Stake.us','stake_us'], ['Shuffle.us','shuffle_us'], ['MyPrize.us','myprize_us'],
+  ['Rainbet.us','rainbet_us'], ['Rainbet.com','rainbet_com'], ['Crown Coins','crowncoins'],
+  ['Modo.us','modo'], ['Pulsz','pulsz'], ['LoneStar','lonestar'], ['RealPrize','realprize'],
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let cfg = JSON.parse(localStorage.getItem('smokerz-dash') || 'null');
+
+function fmtCountdown(ms) {
+  if (ms <= 0) return 'READY NOW';
+  const s = Math.floor(ms / 1000);
+  const h = String(Math.floor(s/3600)).padStart(2,'0');
+  const m = String(Math.floor((s%3600)/60)).padStart(2,'0');
+  const sec = String(s%60).padStart(2,'0');
+  return `${h}:${m}:${sec}`;
+}
+function badge(status) {
+  if (status === 'CLAIMED') return '<span class="badge ok">CLAIMED</span>';
+  if (status === 'CAPTCHA' || status === 'NO_AUTH') return '<span class="badge fail">' + esc(status) + '</span>';
+  if (status === 'ERROR') return '<span class="badge fail">ERROR</span>';
+  if (status) return '<span class="badge pending">' + esc(status) + '</span>';
+  return '<span class="badge none">NO DATA</span>';
+}
+
+async function refresh() {
+  if (!cfg) return;
+  const pill = $('pill');
+  try {
+    const h = await fetch(cfg.url + '/health', { headers: { 'X-Sync-Key': cfg.key } });
+    if (!h.ok) throw new Error('health ' + h.status);
+    const hj = await h.json();
+    pill.textContent = '● API ONLINE';
+    pill.className = 'status-pill online';
+    $('health').textContent = 'OK (' + esc(hj.service || 'sync-api') + ')';
+    $('time').textContent = esc(hj.time || '—');
+
+    const r = await fetch(cfg.url + '/api/cooldowns', { headers: { 'X-Sync-Key': cfg.key } });
+    if (!r.ok) throw new Error('cooldowns ' + r.status);
+    const { cooldowns } = await r.json();
+    const now = Date.now();
+    const rows = SITES.map(([name, key], i) => {
+      const c = cooldowns?.[key];
+      if (!c) return `<tr><td>${i+1}</td><td>${esc(name)}</td><td class="muted">${key}</td><td>${badge('')}</td><td class="muted">—</td><td class="muted">—</td><td class="muted">—</td></tr>`;
+      const left = c.next_claim_at - now;
+      const next = left <= 0 ? '<span class="timer">READY NOW</span>' : '<span class="timer">' + fmtCountdown(left) + '</span>';
+      return `<tr><td>${i+1}</td><td>${esc(name)}</td><td class="muted">${key}</td><td>${badge(c.last_status)}</td><td>${next}</td><td>${esc(c.source || '—')}</td><td class="muted">${esc(c.updated_at || '—')}</td></tr>`;
+    }).join('');
+    $('rows').innerHTML = rows;
+    $('empty').hidden = Object.keys(cooldowns || {}).length > 0;
+  } catch (e) {
+    pill.textContent = '● API UNREACHABLE';
+    pill.className = 'status-pill offline';
+    $('health').textContent = 'error: ' + esc(e.message);
+  }
+}
+
+$('save').addEventListener('click', () => {
+  const url = $('url').value.trim().replace(/\/+$/, '');
+  const key = $('key').value.trim();
+  if (!url || !key) { $('msg').textContent = 'Both fields are required.'; return; }
+  cfg = { url, key };
+  localStorage.setItem('smokerz-dash', JSON.stringify(cfg));
+  $('setup').style.display = 'none';
+  $('msg').textContent = '';
+  refresh();
+});
+
+if (cfg) {
+  $('url').value = cfg.url;
+  $('setup').style.display = 'none';
+  refresh();
+  setInterval(refresh, 30000);
+}
+</script>
+</body>
+</html>

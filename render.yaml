@@ -1,0 +1,38 @@
+# Render blueprint — apply via Render dashboard or `render blueprint launch`.
+# Free instance: 512 MB RAM / 0.1 CPU / 750 free instance-hours per workspace
+# per calendar month (pooled — this service consumes them while running).
+# No credit card required for Free instances.
+services:
+  - type: web
+    name: smokerz-daily-claimer
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: false          # deploys are triggered by the GitHub workflow, not every push
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3080
+      - key: CLAIMER_DB_PATH
+        value: /app/data/claimer.db
+      - key: JITTER_MIN_SEC
+        value: "90"
+      - key: JITTER_MAX_SEC
+        value: "600"
+      - key: CAPTCHA_PROVIDER
+        value: none
+      # Secrets — set via "Sync environment variables" or the dashboard.
+      # NEVER commit real values to the repo.
+      - key: SYNC_API_KEY
+        sync: false
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: DISCORD_WEBHOOK_URL
+        sync: false
+      - key: CLIENT_ID
+        sync: false
+      - key: GUILD_ID
+        sync: false
+      - key: PROXY_URL
+        sync: false
