@@ -46,14 +46,14 @@ footer { text-align: center; padding: 20px; color: var(--muted); font-size: 0.8r
 </header>
 
 <div class="container">
-  <div class="panel" id="setup">
-    <h2>Connect to your Sync API</h2>
-    <p class="muted">Your API URL and Sync Key stay in this browser (localStorage). They are never sent anywhere except directly to your own Sync API.</p>
-    <label for="url">Sync API URL</label>
-    <input id="url" placeholder="https://smokerz-daily-claimer.onrender.com">
-    <label for="key">Sync Key (X-Sync-Key)</label>
-    <input id="key" type="password" placeholder="paste your SYNC_API_KEY">
-    <button id="save">Connect</button>
+  <div class="panel">
+    <h2>Your account</h2>
+    <p class="muted">Paste the <code>x-access-token</code> from your logged-in stake.us tab. Nothing else is needed — the panel talks to this same server.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <input id="acc" placeholder="x-access-token" style="flex:1;min-width:240px">
+      <input id="minv" type="number" placeholder="min $" style="width:100px">
+      <button id="queue">Queue claims</button>
+    </div>
     <div id="msg" class="muted"></div>
   </div>
 
@@ -69,11 +69,6 @@ footer { text-align: center; padding: 20px; color: var(--muted); font-size: 0.8r
   <div class="panel" id="codes">
     <h2>Bonus Codes — discovery live</h2>
     <p class="muted" id="cstat">—</p>
-    <div style="display:flex;gap:8px;margin:8px 0">
-      <input id="acc" placeholder="account token (optional)" style="flex:1">
-      <input id="minv" type="number" placeholder="min $" style="width:90px">
-      <button id="queue">Queue claims</button>
-    </div>
     <table>
       <thead><tr><th>Code</th><th>Value</th><th>State</th></tr></thead>
       <tbody id="clist"></tbody>
@@ -106,7 +101,8 @@ const SITES = [
 ];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let cfg = JSON.parse(localStorage.getItem('smokerz-dash') || 'null');
+let cfg = Object.assign({ url: location.origin, key: '' }, JSON.parse(localStorage.getItem('smokerz-dash') || '{}'));
+const saveCfg = () => localStorage.setItem('smokerz-dash', JSON.stringify(cfg));
 
 function fmtCountdown(ms) {
   if (ms <= 0) return 'READY NOW';
@@ -125,10 +121,14 @@ function badge(status) {
 }
 
 async function refresh() {
-  if (!cfg) return;
   const pill = $('pill');
   try {
     const h = await fetch(cfg.url + '/health', { headers: { 'X-Sync-Key': cfg.key } });
+    if (h.status === 401) {
+      pill.textContent = '● KEY REQUIRED — blank SYNC_API_KEY in .env';
+      pill.className = 'status-pill fail';
+      return;
+    }
     if (!h.ok) throw new Error('health ' + h.status);
     const hj = await h.json();
     pill.textContent = '● API ONLINE';
@@ -157,23 +157,9 @@ async function refresh() {
   }
 }
 
-$('save').addEventListener('click', () => {
-  const url = $('url').value.trim().replace(/\/+$/, '');
-  const key = $('key').value.trim();
-  if (!url || !key) { $('msg').textContent = 'Both fields are required.'; return; }
-  cfg = { url, key };
-  localStorage.setItem('smokerz-dash', JSON.stringify(cfg));
-  $('setup').style.display = 'none';
-  $('msg').textContent = '';
-  refresh();
-});
-
-if (cfg) {
-  $('url').value = cfg.url;
-  $('setup').style.display = 'none';
-  refresh();
-  setInterval(refresh, 30000);
-}
+$('acc').onchange = () => { cfg.acc = $('acc').value.trim(); saveCfg(); };
+refresh();
+setInterval(refresh, 30000);
 
   async function loadCodes() {
     try {
@@ -192,9 +178,10 @@ if (cfg) {
     } catch (_) {}
   }
 
+  $('acc').value = cfg.acc || '';
   document.getElementById('queue').onclick = async () => {
     const account = document.getElementById('acc').value.trim();
-    if (!account) return (document.getElementById('msg').textContent = 'account token required');
+    if (!account) return (document.getElementById('msg').textContent = 'paste your account token first');
     const r = await fetch(cfg.url + '/api/codes/queue', {
       method: 'POST',
       headers: { 'X-Sync-Key': cfg.key, 'content-type': 'application/json' },
