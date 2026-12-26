@@ -118,7 +118,7 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
     <div class="stats">
       <div class="stat"><b id="sClaimed">0</b><span>claimed today, all accounts</span></div>
       <div class="stat"><b id="sQueued">0</b><span>queued, awaiting tab</span></div>
-      <div class="stat"><b id="sAccounts">0</b><span>accounts</span></div>
+      <div class="stat"><b id="sAccounts">0</b><span id="accStatLbl">accounts</span></div>
       <div class="stat"><b id="sCodes">0</b><span>codes live</span></div>
     </div>
 
@@ -156,7 +156,7 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
           <label class="sw"><input type="checkbox" id="tgVault"><i></i></label>
         </div>
         <div class="row">
-          <div class="k">Minimum claim value <small>0 keeps every code; raise it to skip low ones</small></div>
+          <div class="k">Minimum claim value ($) <small>0 keeps every code; raise it to skip low ones</small></div>
           <div class="inline" style="width:132px"><input id="minIn" type="number" min="0" step="1" placeholder="0"><button class="b" id="minSave">Set</button></div>
         </div>
       </div>
@@ -262,6 +262,7 @@ async function loadAccounts() {
   const rows = accounts || [];
   $('accCount').textContent = rows.length;
   $('sAccounts').textContent = rows.length;
+  $('accStatLbl').textContent = rows.length === 1 ? 'account' : 'accounts';
   $('accEmpty').hidden = rows.length > 0;
   const key = localStorage.getItem('lk-token') || '';
   const linked = rows.length > 0;
@@ -270,8 +271,6 @@ async function loadAccounts() {
   $('keyState').className = 'tag ' + (linked ? 'live' : 'lock');
   $('keyRemove').disabled = !linked;
   $('keySave').disabled = !$('keyIn').value.trim();
-  $('aadd').disabled = !$('atoken').value.trim();
-  $('atoken').oninput = () => { $('aadd').disabled = !$('atoken').value.trim(); };
   ['tgReload', 'tgDaily', 'tgVault', 'minIn'].forEach((id) => { $(id).disabled = !linked; });
   $('autoHint').textContent = linked ? 'queues every enabled account' : 'needs a linked account';
   $('accRows').innerHTML = rows.map((a) => {
@@ -324,6 +323,8 @@ async function loadHistory() {
 }
 
 $('keyIn').oninput = () => { $('keySave').disabled = !$('keyIn').value.trim(); };
+$('atoken').oninput = () => { $('aadd').disabled = !$('atoken').value.trim(); };
+$('keyIn').focus();
 
 $('aadd').onclick = async () => {
   const token = $('atoken').value.trim();
