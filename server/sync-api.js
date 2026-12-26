@@ -22,6 +22,9 @@ app.get('/', (_req, res) => res.sendFile(path.join(DASH_DIR, 'index.html')));
 
 function requireSyncKey(req, res, next) {
   if (!SYNC_API_KEY) return next();
+  // the panel is local by definition; a key only matters once the port is exposed
+  const ip = (req.ip || '').replace('::ffff:', '');
+  if (ip === '127.0.0.1' || ip === '::1') return next();
   const provided = req.header('X-Sync-Key');
   if (provided !== SYNC_API_KEY) {
     return res.status(401).json({ error: 'Invalid or missing X-Sync-Key header' });

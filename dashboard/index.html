@@ -69,8 +69,9 @@ th{font:700 9.5px var(--mono);letter-spacing:.9px;text-transform:uppercase;color
 td{padding:9px 14px;border-bottom:1px solid #121518;font-size:12px;vertical-align:middle}
 tr:last-child td{border-bottom:0}
 td.code{font-family:var(--mono);font-size:11.5px}
-td.time{color:var(--dim);font:11px var(--mono);white-space:nowrap}
-td.val{font-family:var(--mono);color:var(--ok)}
+td.time{color:var(--dim);font:11px var(--mono);white-space:nowrap;font-variant-numeric:tabular-nums}
+td.reason{color:#9aa3ac;font-size:11px;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .empty{color:var(--dim);text-align:center;padding:24px 12px;font-size:12px}
 .counter{font:700 10.5px var(--mono);color:var(--dim)}
 .foot{color:#5c646d;font-size:11px;text-align:center;padding:16px 0 0}
@@ -184,8 +185,8 @@ td.val{font-family:var(--mono);color:var(--ok)}
     <h1>Claim history</h1>
     <p class="sub">Every attempt with the platform's own answer, newest first.</p>
     <div class="card">
-      <h2>Claims <label class="inline" style="gap:6px;font:600 10px var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.7px;cursor:pointer"><input type="checkbox" id="hideInvalid" style="width:auto">hide invalid</label></h2>
-      <table><thead><tr><th>Code</th><th>Account</th><th>Value</th><th>Result</th><th>When</th></tr></thead><tbody id="histRows"></tbody></table>
+      <h2>Claims <label class="inline" style="margin-left:auto;gap:6px;font:600 10px var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.7px;cursor:pointer"><input type="checkbox" id="hideInvalid" style="width:auto">hide invalid</label></h2>
+      <table><thead><tr><th>Code</th><th>Account</th><th>Value</th><th>Result</th><th>Reason</th><th style="text-align:right">When ↓</th></tr></thead><tbody id="histRows"></tbody></table>
       <div class="empty" id="histEmpty">Nothing claimed yet.</div>
     </div>
   </section>
@@ -207,6 +208,15 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const H = { 'X-Sync-Key': '' };
 let hideInvalid = false;
+
+const money = (v) => (v == null ? '—' : '$' + Number(v).toFixed(2));
+
+function stamp(v) {
+  if (!v) return '—';
+  const d = new Date(v + 'Z');
+  const today = new Date().toDateString() === d.toDateString();
+  return today ? d.toLocaleTimeString() : d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
 
 const LABEL = {
   claimed: ['Success', 'live'], already: ['Already redeemed', 'lock'], gone: ['Fully claimed', 'warn'],
@@ -292,7 +302,7 @@ async function loadCodes() {
   $('codeEmpty').hidden = list.length > 0;
   const cell = (r) => {
     const [label, cls] = LABEL[r.state] || [r.state, 'lock'];
-    return `<tr><td class="code">${esc(r.code)}</td><td class="val">${r.value != null ? '$' + r.value : '—'}</td><td><span class="tag ${cls}">${esc(label)}</span></td></tr>`;
+    return `<tr><td class="code">${esc(r.code)}</td><td class="val" style="${r.state === 'claimed' ? '' : 'color:var(--dim)'}">${money(r.value)}</td><td><span class="tag ${cls}">${esc(label)}</span></td></tr>`;
   };
   $('codeRows').innerHTML = list.map(cell).join('');
   $('liveRows').innerHTML = list.map(cell).join('');
@@ -306,9 +316,10 @@ async function loadHistory() {
   $('histRows').innerHTML = list.map((r) => {
     const [label, cls] = LABEL[r.state] || [r.state, 'lock'];
     return `<tr><td class="code">${esc(r.code)}</td><td class="mono muted">${esc(r.who || '—')}</td>
-      <td class="val">${r.value != null ? '$' + r.value : '—'}</td>
-      <td><span class="tag ${cls}">${esc(label)}</span>${r.detail && r.state !== 'claimed' ? ` <span class="time">${esc(String(r.detail).slice(0, 46))}</span>` : ''}</td>
-      <td class="time">${r.created_at ? new Date(r.created_at + 'Z').toLocaleTimeString() : '—'}</td></tr>`;
+      <td class="val" style="${r.state === 'claimed' ? '' : 'color:var(--dim)'}">${money(r.value)}</td>
+      <td><span class="tag ${cls}">${esc(label)}</span></td>
+      <td class="reason">${r.state === 'queued' ? 'awaiting tab' : r.detail ? esc(String(r.detail).slice(0, 52)) : '—'}</td>
+      <td class="time" style="text-align:right" title="${esc(r.created_at || '')}">${stamp(r.created_at)}</td></tr>`;
   }).join('');
 }
 
