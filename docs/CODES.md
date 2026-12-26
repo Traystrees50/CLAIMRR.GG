@@ -30,6 +30,23 @@ does the claiming exactly like the site itself would.
 5. Outcomes: `claimed`, `already`, `gone`, `ineligible`, `failed`, `retry`. `retry` rows stay
    queued; everything else drops out. Codes tried are parked 20 minutes client-side.
 
+## Mutations, in the order tried
+
+1. `redeemBonusCode(code, turnstileToken) { id code reward { amount currency } }` — returns the
+   issued reward, so a success is provable from the payload rather than assumed.
+2. `claimBonusCode(code, turnstileToken) { id }` — only tried when 1 answers "unknown field".
+3. The on-page redeem form — only when both mutations come back with an unrecognised error.
+
+Never tried first: `claimConditionBonusCode`, because it demands a `currency` enum member. That
+mystery is now solved for stake.us anyway — the live client sends `currency: "sweeps"` on
+`claimFaucet`. Keep that value if the enum path is ever needed; it is not the same as `sc`.
+
+## Turnstile
+
+A pool of up to three tokens is minted in the background with a 4-minute TTL and refilled every
+30 s, so a claim at drop time does not wait on Cloudflare. One-shot minting is only the fallback
+when the pool is empty.
+
 ## Why `claimBonusCode` and not `claimConditionBonusCode`
 
 `claimConditionBonusCode` needs a `currency` enum member, which varies per build and cannot be
@@ -55,9 +72,9 @@ All `/api/codes/*` routes require `X-Sync-Key` when `SYNC_API_KEY` is set.
 
 1. Tampermonkey → Create a new script → replace everything with `sc-code-claimer.user.js`.
 2. Open `stake.us`, log in, leave the tab open.
-3. Set panel URL and `SYNC_API_KEY` in the relay box, press **grab** to capture the token
-   (or paste an `x-access-token` from DevTools → Network → filter `graphql` → any request →
-   Request Headers). Logging out kills the token.
+3. Set the panel URL and `SYNC_API_KEY` in the relay box. The token captures itself from the
+   page's own GraphQL requests; **grab** and a manual paste are only needed if that stalls.
+   Logging out kills the token.
 4. Press **relay**. It claims two codes at a time, 5–8 s apart, on a 75–100 s timer.
 
 ## Known limits

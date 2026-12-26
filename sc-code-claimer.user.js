@@ -22,6 +22,13 @@
   const host = location.hostname;
   const isUs = host === 'stake.us';
   const PLATFORM = isUs ? 'stake.us' : 'stake.com';
+  // Preferred: returns the issued reward, so success is provable from the payload.
+  const REDEEM_MUTATION = `mutation RedeemBonusCode($code: String!, $turnstileToken: String) {
+    redeemBonusCode(code: $code, turnstileToken: $turnstileToken) {
+      id code reward { amount currency }
+    }
+  }`;
+  // Fallback schema used by the 8.x client.
   const CLAIM_MUTATION = `mutation ClaimBonusCode($code: String!, $turnstileToken: String) {
     claimBonusCode(code: $code, turnstileToken: $turnstileToken) { id }
   }`;
@@ -75,27 +82,55 @@
     console.log('[sektion-relay]', m);
   }
 
+  function hookFetch() {
+    const w = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+    const orig = w.fetch;
+    if (!orig || orig.__smkzHooked) return;
+    w.fetch = function (...args) {
+      try {
+        const h = (args[1] || {}).headers;
+        let t = '';
+        if (h instanceof Headers) t = h.get('x-access-token') || h.get('authorization') || '';
+        else if (h && typeof h === 'object') t = h['x-access-token'] || h.Authorization || h.authorization || '';
+        const clean = String(t || '').replace(/^Bearer\s+/i, '').trim();
+        if (clean.length > 20 && clean !== cfg.account) {
+          cfg.account = clean; save();
+          const box = document.getElementById('smkz-tok');
+          if (box) box.value = clean;
+          log('token captured from page');
+        }
+      } catch (_) {}
+      return orig.apply(this, args);
+    };
+    w.fetch.__smkzHooked = true;
+  }
+
   async function grabToken() {
     const fromStorage = ['token', 'session', 'x-access-token'].map((k) => localStorage.getItem(k)).find((v) => v && v.length > 20);
     if (fromStorage) return fromStorage.replace(/^"|"$/g, '');
     return '';
   }
 
-  // ---- Turnstile ----
-  async function turnstile() {
+  // ---- Turnstile pool: tokens are minted ahead of time so a claim never waits on one ----
+  const pool = { tokens: [], max: 3, ttl: 4 * 60 * 1000, busy: 0 };
+
+  async function tsScript() {
     const w = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
-    if (!w.turnstile) {
-      await new Promise((ok) => {
-        const s = document.createElement('script');
-        s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
-        s.onload = ok; s.onerror = ok;
-        document.head.appendChild(s);
-      });
-    }
+    if (w.turnstile) return;
+    await new Promise((ok) => {
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+      s.onload = ok; s.onerror = ok;
+      document.head.appendChild(s);
+    });
+  }
+
+  async function mint() {
+    const w = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
     if (!w.turnstile) return '';
     return new Promise((resolve) => {
       const host = document.createElement('div');
-      host.style.cssText = 'position:fixed;left:-9999px;top:0';
+      host.style.cssText = 'position:fixed;left:-9999px;top:0;width:300px;height:65px';
       document.body.appendChild(host);
       let id;
       const done = (t) => { try { w.turnstile.remove(id); } catch (_) {} host.remove(); resolve(t || ''); };
@@ -108,6 +143,33 @@
         });
       } catch (_) { done(''); }
     });
+  }
+
+  function top_up() {
+    pool.tokens = pool.tokens.filter((t) => Date.now() - t.ts < pool.ttl);
+    const want = Math.min(pool.max - pool.tokens.length - pool.busy, 2);
+    for (let i = 0; i < want; i++) {
+      pool.busy++;
+      setTimeout(async () => {
+        try {
+          const token = await mint();
+          if (token) pool.tokens.push({ token, ts: Date.now() });
+        } finally { pool.busy--; }
+      }, i * 1500);
+    }
+  }
+
+  async function turnstile() {
+    pool.tokens = pool.tokens.filter((t) => Date.now() - t.ts < pool.ttl);
+    if (pool.tokens.length) {
+      const t = pool.tokens.shift().token;
+      top_up();
+      return t;
+    }
+    await tsScript();
+    const token = await mint();
+    top_up();
+    return token;
   }
 
   // ---- GraphQL through the page, so cookies + clearance + TLS fingerprint are the browser's own ----
@@ -159,13 +221,26 @@
     log(`claim ${job.code}`);
     let body;
     try {
-      body = await gql(CLAIM_MUTATION, { code: job.code, turnstileToken: t || null }, 'ClaimBonusCode');
+      body = await gql(REDEEM_MUTATION, { code: job.code, turnstileToken: t || null }, 'RedeemBonusCode');
     } catch (e) {
       return report(job.id, 'retry', 'network: ' + e.message);
     }
-    if (body?.data?.claimBonusCode) {
-      log(`✔ ${job.code} claimed`);
-      return report(job.id, 'claimed', 'gql id ' + (body.data.claimBonusCode.id || ''));
+    const reward = body?.data?.redeemBonusCode?.reward;
+    if (reward) {
+      const amt = `${reward.amount} ${String(reward.currency || '').toUpperCase()}`.trim();
+      log(`✔ ${job.code} claimed +${amt}`);
+      return report(job.id, 'claimed', 'reward ' + amt);
+    }
+    // Schemaless answer for redeemBonusCode: try the older claimBonusCode shape once.
+    if (body?.errors?.length && /unknown|not exist|cannot query|field/i.test(body.errors[0].message || '')) {
+      try {
+        const alt = await gql(CLAIM_MUTATION, { code: job.code, turnstileToken: t || null }, 'ClaimBonusCode');
+        if (alt?.data?.claimBonusCode) {
+          log(`✔ ${job.code} claimed (claimBonusCode)`);
+          return report(job.id, 'claimed', 'id ' + (alt.data.claimBonusCode.id || ''));
+        }
+        body = alt;
+      } catch (e) { log('fallback mutation failed: ' + e.message); }
     }
     const err = body?.errors?.[0]?.message || JSON.stringify(body).slice(0, 120);
     const state = classify(err);
@@ -205,6 +280,9 @@
 
   const boot = () => {
     ui();
+    hookFetch();
+    tsScript().then(top_up);
+    setInterval(top_up, 30000);
     pass(false);
     setInterval(() => pass(false), 75000 + Math.random() * 25000);
   };
