@@ -252,6 +252,11 @@
   }
 
   async function claim(job) {
+    if (!cfg.account) {
+      const t = await grabToken();
+      if (!t) { log('no account token yet — waiting'); return report(job.id, 'retry', 'no token'); }
+      cfg.account = t; save();
+    }
     TRIED.set(job.code, Date.now());
     log(`turnstile → ${job.code}`);
     const t = await turnstile();
