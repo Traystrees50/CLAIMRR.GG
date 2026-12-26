@@ -28,7 +28,9 @@ function authState() {
 
 app.get('/api/auth/status', (req, res) => {
   const st = authState();
-  const ok = st.configured && hasSession(req.cookies[COOKIE]);
+  const ip = (req.ip || '').replace('::ffff:', '');
+  const local = ip === '127.0.0.1' || ip === '::1';
+  const ok = st.configured && (hasSession(req.cookies[COOKIE]) || local);
   res.json({ ...st, signedIn: ok, user: ok ? st.user : null });
 });
 
