@@ -101,7 +101,9 @@ const SITES = [
 ];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let cfg = Object.assign({ url: location.origin, key: '' }, JSON.parse(localStorage.getItem('smokerz-dash') || '{}'));
+const saved = JSON.parse(localStorage.getItem('smokerz-dash') || '{}');
+// the page is served by the API, so its own origin always wins over a stale saved URL
+let cfg = { url: location.origin, key: saved.key || '', acc: saved.acc || '' };
 const saveCfg = () => localStorage.setItem('smokerz-dash', JSON.stringify(cfg));
 
 function fmtCountdown(ms) {
