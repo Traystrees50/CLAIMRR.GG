@@ -121,6 +121,7 @@ async function refresh() {
     $('health').textContent = 'OK (' + esc(hj.service || 'sync-api') + ')';
     $('time').textContent = esc(hj.time || '—');
 
+    await loadCodes();
     const r = await fetch(cfg.url + '/api/cooldowns', { headers: { 'X-Sync-Key': cfg.key } });
     if (!r.ok) throw new Error('cooldowns ' + r.status);
     const { cooldowns } = await r.json();
@@ -158,6 +159,35 @@ if (cfg) {
   refresh();
   setInterval(refresh, 30000);
 }
+
+  async function loadCodes() {
+    try {
+      const st = await (await fetch(cfg.url + '/api/codes/status', { headers: { 'X-Sync-Key': cfg.key } })).json();
+      const d = st.discovery || {};
+      document.getElementById('cstat').textContent =
+        `${d.inserted ?? 0} available codes seen · ${d.polls ?? 0} polls · last ${d.lastPoll ? new Date(d.lastPoll).toLocaleTimeString() : '—'}` +
+        (d.lastError ? ` · feed error: ${d.lastError}` : '') +
+        ` · claimed ${st.claims?.claimed ?? 0}`;
+      const h = await (await fetch(cfg.url + '/api/codes/history?limit=20', { headers: { 'X-Sync-Key': cfg.key } })).json();
+      const rows = h.rows || [];
+      document.getElementById('cempty').hidden = rows.length > 0;
+      document.getElementById('clist').innerHTML = rows
+        .map((r) => `<tr><td>${r.code}</td><td>${r.value ?? '—'}</td><td class="muted">${r.state}${r.detail ? ' · ' + String(r.detail).slice(0, 40) : ''}</td></tr>`)
+        .join('');
+    } catch (_) {}
+  }
+
+  document.getElementById('queue').onclick = async () => {
+    const account = document.getElementById('acc').value.trim();
+    if (!account) return (document.getElementById('msg').textContent = 'account token required');
+    const r = await fetch(cfg.url + '/api/codes/queue', {
+      method: 'POST',
+      headers: { 'X-Sync-Key': cfg.key, 'content-type': 'application/json' },
+      body: JSON.stringify({ account, minValue: Number(document.getElementById('minv').value) || 0 }),
+    });
+    document.getElementById('msg').textContent = JSON.stringify(await r.json());
+    loadCodes();
+  };
 </script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
-import { getAllCooldowns, upsertCooldown, insertLog } from '../db/database.js';
+import { getAllCooldowns, upsertCooldown, insertLog, claimedToday, dueClaims, setClaimResult, recentClaims, claimStats } from '../db/database.js';
+import { startDiscovery, discoveryStats, queueForAccount, MAX_CLAIMS_PER_DAY } from '../lib/discovery.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3080);
@@ -31,6 +32,39 @@ async function postWebhook(title, description, color = 0x10b981) {
   }).catch(() => {});
 }
 
+// ---- bonus code lane ----
+app.get('/api/codes/status', (_req, res) => {
+  res.json({ discovery: discoveryStats(), claims: claimStats(), cap: MAX_CLAIMS_PER_DAY });
+});
+
+app.post('/api/codes/queue', requireSyncKey, (req, res) => {
+  const { account, platform = 'stake.us', minValue = 0 } = req.body || {};
+  if (!account) return res.status(400).json({ error: 'account required' });
+  const out = queueForAccount(account, platform, Number(minValue) || 0);
+  res.json(out);
+});
+
+app.get('/api/codes/due', requireSyncKey, (req, res) => {
+  res.json({ jobs: dueClaims(Number(req.query.limit) || 5) });
+});
+
+app.post('/api/codes/result', requireSyncKey, (req, res) => {
+  const { id, state, detail } = req.body || {};
+  const allowed = new Set(['claimed', 'already', 'gone', 'ineligible', 'failed', 'retry']);
+  if (!id || !allowed.has(state)) return res.status(400).json({ error: 'id and valid state required' });
+  setClaimResult(Number(id), state, detail);
+  res.json({ ok: true });
+});
+
+app.get('/api/codes/history', requireSyncKey, (req, res) => {
+  res.json({ rows: recentClaims(Number(req.query.limit) || 40) });
+});
+
+app.get('/api/codes/today', requireSyncKey, (req, res) => {
+  const account = req.query.account;
+  res.json({ claimedToday: account ? claimedToday(String(account)) : null, cap: MAX_CLAIMS_PER_DAY });
+});
+
 app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'smokerz-daily-claimer-sync', time: new Date().toISOString() });
 });
@@ -56,6 +90,8 @@ app.post('/api/sync-claim', requireSyncKey, async (req, res) => {
 
   res.json({ ok: true, cooldowns: getAllCooldowns() });
 });
+
+startDiscovery(Number(process.env.DISCOVERY_SEC || 60) * 1000);
 
 app.listen(PORT, () => {
   console.log(`[SYNC-API] Listening on http://0.0.0.0:${PORT}`);

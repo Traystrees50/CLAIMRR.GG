@@ -100,4 +100,92 @@ export function getAuthToken(siteKey) {
   return stmtGetToken.get(siteKey) || null;
 }
 
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS codes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    platform TEXT NOT NULL,
+    code TEXT NOT NULL,
+    value REAL,
+    wager REAL,
+    tag TEXT,
+    source TEXT,
+    state TEXT NOT NULL DEFAULT 'available',
+    first_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_seen TEXT,
+    dropped_at INTEGER,
+    UNIQUE(platform, code)
+  );
+
+  CREATE TABLE IF NOT EXISTS code_claims (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    code_id INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'queued',
+    detail TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT,
+    UNIQUE(account, code_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS settings (
+    k TEXT PRIMARY KEY,
+    v TEXT
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_codes_state ON codes(platform, state, value);
+  CREATE INDEX IF NOT EXISTS idx_claims_state ON code_claims(state, account);
+`);
+
+const stmtUpsertCode = db.prepare(`
+  INSERT INTO codes (platform, code, value, wager, tag, source, state, last_seen, dropped_at)
+  VALUES (@platform, @code, @value, @wager, @tag, @source, @state, CURRENT_TIMESTAMP, @dropped_at)
+  ON CONFLICT(platform, code) DO UPDATE SET
+    state = excluded.state, last_seen = CURRENT_TIMESTAMP,
+    value = COALESCE(excluded.value, codes.value), wager = COALESCE(excluded.wager, codes.wager)
+`);
+const stmtAvailable = db.prepare(`
+  SELECT id, platform, code, value, wager FROM codes
+  WHERE platform = ? AND state = 'available'
+    AND code NOT IN (SELECT c.code FROM code_claims cc JOIN codes c ON c.id = cc.code_id WHERE cc.account = ? AND cc.state IN ('claimed','already','queued','sending'))
+  ORDER BY value DESC, dropped_at DESC LIMIT ?
+`);
+const stmtClaimedToday = db.prepare(`
+  SELECT COUNT(*) n FROM code_claims WHERE account = ? AND state = 'claimed' AND date(created_at) = date('now')
+`);
+const stmtQueue = db.prepare(`
+  INSERT INTO code_claims (account, platform, code_id) VALUES (?, ?, ?)
+  ON CONFLICT(account, code_id) DO UPDATE SET state = 'queued', updated_at = CURRENT_TIMESTAMP
+`);
+const stmtDue = db.prepare(`
+  SELECT cc.id, cc.attempts, c.code, c.platform, c.value FROM code_claims cc JOIN codes c ON c.id = cc.code_id
+  WHERE cc.state = 'queued' ORDER BY c.value DESC LIMIT ?
+`);
+const stmtResult = db.prepare(`
+  UPDATE code_claims SET state = ?, detail = ?, attempts = attempts + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+`);
+const stmtExpireStale = db.prepare(`
+  UPDATE codes SET state = 'gone' WHERE state = 'available'
+    AND (last_seen IS NULL OR last_seen < datetime('now', '-12 minutes'))
+`);
+const stmtRecent = db.prepare(`
+  SELECT c.code, c.platform, c.value, cc.state, cc.detail, cc.created_at FROM code_claims cc
+  JOIN codes c ON c.id = cc.code_id ORDER BY cc.id DESC LIMIT ?
+`);
+const stmtStat = db.prepare(`SELECT state, COUNT(*) n FROM code_claims GROUP BY state`);
+
+export function upsertCode(r) {
+  stmtUpsertCode.run({ platform: r.platform, code: r.code, value: r.value ?? null, wager: r.wager ?? null, tag: r.tag ?? null, source: r.source ?? 'stakestats', state: r.state || 'available', dropped_at: r.dropped_at ?? null });
+}
+export function availableCodes(platform, account, limit = 25) { return stmtAvailable.all(platform, account, limit); }
+export function claimedToday(account) { return stmtClaimedToday.get(account).n; }
+export function queueClaim(account, platform, codeId) { stmtQueue.run(account, platform, codeId); }
+export function dueClaims(limit = 5) { return stmtDue.all(limit); }
+export function setClaimResult(id, state, detail) { stmtResult.run(state, detail || null, id); }
+export function expireStaleCodes() { return stmtExpireStale.run().changes; }
+export function recentClaims(limit = 40) { return stmtRecent.all(limit); }
+export function claimStats() { return Object.fromEntries(stmtStat.all().map(r => [r.state, r.n])); }
+
 export default db;
