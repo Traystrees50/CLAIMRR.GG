@@ -30,8 +30,10 @@
     }
   }`;
   // Fallback schema used by the 8.x client.
-  const CLAIM_MUTATION = `mutation ClaimBonusCode($code: String!, $turnstileToken: String) {
-    claimBonusCode(code: $code, turnstileToken: $turnstileToken) { id }
+  const CLAIM_MUTATION = `mutation ClaimBonusCode($code: String!, $currency: CurrencyEnum!, $turnstileToken: String) {
+    claimBonusCode(code: $code, currency: $currency, turnstileToken: $turnstileToken) {
+      id code reward { amount currency }
+    }
   }`;
   const TRIED = new Map(); // code -> ts, 20 min park
 
@@ -192,6 +194,20 @@
     return res.json().catch(() => ({ errors: [{ message: 'http ' + res.status }] }));
   }
 
+  // Walks enum candidates until one is accepted, remembering the winner.
+  async function withCurrency(query, opName, code, token) {
+    const cands = isUs ? [currencyMember(), 'sweeps', 'sc', 'sweepstakes'] : [currencyMember()];
+    let out = null;
+    for (const cur of [...new Set(cands)]) {
+      out = await gql(query, { code, currency: cur, turnstileToken: token || null }, opName);
+      if (!out?.errors?.length) { cfg.currency = cur; save(); return out; }
+      const msg = out.errors[0]?.message || '';
+      if (!/currency is required|invalidEnum|currency/i.test(msg)) return out;
+      log(`currency "${cur}" rejected`);
+    }
+    return out;
+  }
+
   // The enum member differs per brand; sweeps is correct for .us, fiat codes for .com.
   function currencyMember() {
     if (isUs) return cfg.currency || 'sweeps';
@@ -200,6 +216,8 @@
 
   function classify(err) {
     const t = String(err || '').toLowerCase();
+    if (/currency is required|invalidenum/.test(t)) return 'failed';
+    if (/not played enough|wager requirement|wager|vip/.test(t)) return 'ineligible';
     if (/already|redeemed/.test(t)) return 'already';
     if (/fully claimed|exhausted|limit reached/.test(t)) return 'gone';
     if (/expired|inactive|no longer/.test(t)) return 'gone';
@@ -207,6 +225,19 @@
     if (/wager|not played enough|requirement|vip|level/.test(t)) return 'ineligible';
     if (/request limit|rate/.test(t)) return 'retry';
     return 'failed';
+  }
+
+  function humanise(msg) {
+    const t = String(msg || '').toLowerCase();
+    if (/currency is required|invalidenum/.test(t)) return 'wrong currency enum — needs the live member';
+    if (/already (claimed|redeemed)/.test(t)) return 'already redeemed';
+    if (/fully claimed|exhausted|limit reached/.test(t)) return 'fully claimed';
+    if (/expired|inactive|no longer/.test(t)) return 'expired';
+    if (/not found|invalid|does not exist/.test(t)) return 'invalid code';
+    if (/not played enough|wager/.test(t)) return 'wager requirement not met';
+    if (/vip|level/.test(t)) return 'VIP tier too low';
+    if (/request limit|rate/.test(t)) return 'rate limited';
+    return msg;
   }
 
   async function report(id, state, detail) {
@@ -228,14 +259,7 @@
     log(`claim ${job.code}`);
     let body;
     try {
-      const candidates = isUs ? [currencyMember(), 'sweeps', 'sc', 'sweepstakes'] : [currencyMember()];
-      for (const cur of [...new Set(candidates)]) {
-        body = await gql(REDEEM_MUTATION, { code: job.code, currency: cur, turnstileToken: t || null }, 'RedeemBonusCode');
-        if (!body?.errors?.length) { cfg.currency = cur; save(); break; }
-        const msg = body.errors[0]?.message || '';
-        if (!/currency|invalidEnum/i.test(msg)) break;
-        log(`currency ${cur} rejected, trying next`);
-      }
+      body = await withCurrency(REDEEM_MUTATION, 'RedeemBonusCode', job.code, t);
     } catch (e) {
       return report(job.id, 'retry', 'network: ' + e.message);
     }
@@ -246,18 +270,21 @@
       return report(job.id, 'claimed', 'reward ' + amt);
     }
     // Schemaless answer for redeemBonusCode: try the older claimBonusCode shape once.
-    if (body?.errors?.length && /unknown|not exist|cannot query|field/i.test(body.errors[0].message || '')) {
+    if (body?.errors?.length && /unknown|not exist|cannot query|field|currency is required/i.test(body.errors[0].message || '')) {
       try {
-        const alt = await gql(CLAIM_MUTATION, { code: job.code, turnstileToken: t || null }, 'ClaimBonusCode');
-        if (alt?.data?.claimBonusCode) {
-          log(`✔ ${job.code} claimed (claimBonusCode)`);
-          return report(job.id, 'claimed', 'id ' + (alt.data.claimBonusCode.id || ''));
+        const alt = await withCurrency(CLAIM_MUTATION, 'ClaimBonusCode', job.code, t);
+        const got = alt?.data?.claimBonusCode;
+        if (got) {
+          const rw = got.reward ? ` +${got.reward.amount} ${String(got.reward.currency || '').toUpperCase()}` : '';
+          log(`✔ ${job.code} claimed via claimBonusCode${rw}`);
+          return report(job.id, 'claimed', 'claimBonusCode' + rw);
         }
-        body = alt;
+        if (alt?.errors?.length) body = alt;
       } catch (e) { log('fallback mutation failed: ' + e.message); }
     }
-    const err = body?.errors?.[0]?.message || JSON.stringify(body).slice(0, 120);
-    const state = classify(err);
+    const raw = body?.errors?.[0]?.message || JSON.stringify(body).slice(0, 120);
+    const err = humanise(raw);
+    const state = classify(raw);
     log(`✖ ${job.code}: ${state} — ${err.slice(0, 60)}`);
     if (state === 'failed' || state === 'retry') await formFallback(job.code);
     return report(job.id, state, err.slice(0, 160));
