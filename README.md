@@ -8,6 +8,15 @@ Supports two execution modes that can run independently or synced together via S
 
 ---
 
+## Bonus code lane (new)
+
+A second lane claims Stake bonus codes discovered from a public feed: server-side discovery,
+queue and 10/day cap, browser-side claim execution because Stake blocks server-side GraphQL.
+
+- Read `docs/CODES.md` — it states exactly what is proven and what is not.
+- Relay script: `sc-code-claimer.user.js`.
+- Extra env: `DISCOVERY_SEC` (default 60). `MAX_CLAIMS_PER_DAY` is 10, fixed by Stake.
+
 ## Option A: External Users (1-Click Tampermonkey Setup)
 1. Install the free **Tampermonkey** browser extension (Chrome, Brave, Edge, Firefox, or Kiwi Browser on Android).
 2. Open the raw userscript link (`https://raw.githubusercontent.com/Traystrees50/sc-daily-claimer/main/userscript/sc-auto-claimer.user.js`) and click **Install**.
