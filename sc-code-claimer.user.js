@@ -23,8 +23,9 @@
   const isUs = host === 'stake.us';
   const PLATFORM = isUs ? 'stake.us' : 'stake.com';
   // Preferred: returns the issued reward, so success is provable from the payload.
-  const REDEEM_MUTATION = `mutation RedeemBonusCode($code: String!, $turnstileToken: String) {
-    redeemBonusCode(code: $code, turnstileToken: $turnstileToken) {
+  // `currency` is demanded by the resolver; "sweeps" is the .us member (seen in the live client).
+  const REDEEM_MUTATION = `mutation RedeemBonusCode($code: String!, $currency: CurrencyEnum!, $turnstileToken: String) {
+    redeemBonusCode(code: $code, currency: $currency, turnstileToken: $turnstileToken) {
       id code reward { amount currency }
     }
   }`;
@@ -191,6 +192,12 @@
     return res.json().catch(() => ({ errors: [{ message: 'http ' + res.status }] }));
   }
 
+  // The enum member differs per brand; sweeps is correct for .us, fiat codes for .com.
+  function currencyMember() {
+    if (isUs) return cfg.currency || 'sweeps';
+    return cfg.currency || 'usdc';
+  }
+
   function classify(err) {
     const t = String(err || '').toLowerCase();
     if (/already|redeemed/.test(t)) return 'already';
@@ -221,7 +228,14 @@
     log(`claim ${job.code}`);
     let body;
     try {
-      body = await gql(REDEEM_MUTATION, { code: job.code, turnstileToken: t || null }, 'RedeemBonusCode');
+      const candidates = isUs ? [currencyMember(), 'sweeps', 'sc', 'sweepstakes'] : [currencyMember()];
+      for (const cur of [...new Set(candidates)]) {
+        body = await gql(REDEEM_MUTATION, { code: job.code, currency: cur, turnstileToken: t || null }, 'RedeemBonusCode');
+        if (!body?.errors?.length) { cfg.currency = cur; save(); break; }
+        const msg = body.errors[0]?.message || '';
+        if (!/currency|invalidEnum/i.test(msg)) break;
+        log(`currency ${cur} rejected, trying next`);
+      }
     } catch (e) {
       return report(job.id, 'retry', 'network: ' + e.message);
     }
