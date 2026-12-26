@@ -14,6 +14,14 @@
 Server-side GraphQL is not coming back: the block is Cloudflare TLS fingerprinting, so the tab
 does the claiming exactly like the site itself would.
 
+## Accounts
+
+Accounts link themselves: the relay POSTs its token to `/api/accounts/connect` once and appears
+in the panel, no key or URL to type. Each row carries its own auto toggle, daily counter and
+last-seen stamp. With auto on, the server tops the account up to the 10/day cap every 45 s,
+highest value first — nothing to press. Claims are scoped to the token that asks for them, so
+several accounts can share one panel.
+
 ## Flow
 
 1. `lib/discovery.js` polls `https://stakestats.net/api/codes?platform=stakeus|stakecom` every
@@ -61,6 +69,10 @@ All `/api/codes/*` routes require `X-Sync-Key` when `SYNC_API_KEY` is set.
 | Route | Purpose |
 |---|---|
 | `GET /health` | liveness |
+| `POST /api/accounts/connect` | `{platform, token, label}` — relay self-link |
+| `GET /api/accounts` | accounts with today's counts |
+| `PATCH /api/accounts/:id` | `{enabled, auto, minValue}` |
+| `DELETE /api/accounts/:id` | unlink |
 | `GET /api/codes/status` | discovery counters, claim tallies, daily cap |
 | `POST /api/codes/queue` | `{account, platform, minValue}` → `{queued, remaining}` |
 | `GET /api/codes/due?limit=` | jobs awaiting a tab |
@@ -72,9 +84,8 @@ All `/api/codes/*` routes require `X-Sync-Key` when `SYNC_API_KEY` is set.
 
 1. Tampermonkey → Create a new script → replace everything with `sc-code-claimer.user.js`.
 2. Open `stake.us`, log in, leave the tab open.
-3. Set the panel URL and `SYNC_API_KEY` in the relay box. The token captures itself from the
-   page's own GraphQL requests; **grab** and a manual paste are only needed if that stalls.
-   Logging out kills the token.
+3. Nothing to configure — the token captures itself from the page's own GraphQL requests and the
+   account links to the panel automatically. Only set the panel URL if it is not on port 3080.
 4. Press **relay**. It claims two codes at a time, 5–8 s apart, on a 75–100 s timer.
 
 ## Known limits

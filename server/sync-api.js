@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getAllCooldowns, upsertCooldown, insertLog, claimedToday, dueClaims, setClaimResult, recentClaims, claimStats } from '../db/database.js';
 import { startDiscovery, discoveryStats, queueForAccount, MAX_CLAIMS_PER_DAY } from '../lib/discovery.js';
+import { upsertAccount, listAccounts, accountByToken, setAccount, removeAccount, setAccountState, todayFor } from '../db/database.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3080);
@@ -40,6 +41,37 @@ async function postWebhook(title, description, color = 0x10b981) {
 }
 
 // ---- bonus code lane ----
+// ---- accounts: the relay links itself by posting its token once ----
+app.post('/api/accounts/connect', requireSyncKey, (req, res) => {
+  const { platform = 'stake.us', label = null, token } = req.body || {};
+  if (!token) return res.status(400).json({ error: 'token required' });
+  const row = upsertAccount(platform, label, token);
+  res.json({ id: row.id, platform: row.platform, label: row.label, enabled: !!row.enabled, auto: !!row.auto, minValue: row.min_value });
+});
+
+app.get('/api/accounts', requireSyncKey, (_req, res) => {
+  res.json({
+    accounts: listAccounts().map((a) => ({
+      id: a.id, platform: a.platform, label: a.label, enabled: !!a.enabled, auto: !!a.auto,
+      minValue: a.min_value, state: a.state, detail: a.detail, lastSeen: a.last_seen,
+      today: todayFor(a.token),
+    })),
+  });
+});
+
+app.patch('/api/accounts/:id', requireSyncKey, (req, res) => {
+  const a = listAccounts().find((x) => String(x.id) === req.params.id);
+  if (!a) return res.status(404).json({ error: 'no such account' });
+  const { enabled, auto, minValue } = req.body || {};
+  setAccount(a.id, enabled ?? !!a.enabled, auto ?? !!a.auto, minValue ?? a.min_value);
+  res.json({ ok: true });
+});
+
+app.delete('/api/accounts/:id', requireSyncKey, (req, res) => {
+  removeAccount(Number(req.params.id));
+  res.json({ ok: true });
+});
+
 app.get('/api/codes/status', (_req, res) => {
   res.json({ discovery: discoveryStats(), claims: claimStats(), cap: MAX_CLAIMS_PER_DAY });
 });
@@ -52,7 +84,14 @@ app.post('/api/codes/queue', requireSyncKey, (req, res) => {
 });
 
 app.get('/api/codes/due', requireSyncKey, (req, res) => {
-  res.json({ jobs: dueClaims(Number(req.query.limit) || 5) });
+  const token = req.query.token;
+  if (token) {
+    const acc = accountByToken(String(token));
+    if (!acc) return res.status(404).json({ error: 'account not linked', jobs: [] });
+    if (!acc.enabled) return res.json({ jobs: [], disabled: true });
+    setAccountState(acc.id, 'linked', null);
+  }
+  res.json({ jobs: dueClaims(Number(req.query.limit) || 2, token ? String(token) : null) });
 });
 
 app.post('/api/codes/result', requireSyncKey, (req, res) => {
@@ -98,6 +137,7 @@ app.post('/api/sync-claim', requireSyncKey, async (req, res) => {
   res.json({ ok: true, cooldowns: getAllCooldowns() });
 });
 
+// queue is capped per account inside queueForAccount; auto top-up runs on a timer
 startDiscovery(Number(process.env.DISCOVERY_SEC || 60) * 1000);
 
 app.listen(PORT, () => {

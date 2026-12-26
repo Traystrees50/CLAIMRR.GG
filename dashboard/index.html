@@ -47,12 +47,18 @@ footer { text-align: center; padding: 20px; color: var(--muted); font-size: 0.8r
 
 <div class="container">
   <div class="panel">
-    <h2>Your account</h2>
-    <p class="muted">Paste the <code>x-access-token</code> from your logged-in stake.us tab. Nothing else is needed — the panel talks to this same server.</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <input id="acc" placeholder="x-access-token" style="flex:1;min-width:240px">
-      <input id="minv" type="number" placeholder="min $" style="width:100px">
-      <button id="queue">Queue claims</button>
+    <h2>Accounts — linked by the relay, no keys</h2>
+    <p class="muted">Open stake.us with the relay installed and logged in; it links itself. Automation queues every enabled account up to Stake's 10/day, highest value first.</p>
+    <table>
+      <thead><tr><th>#</th><th>Account</th><th>Platform</th><th>Today</th><th>Auto</th><th>Last seen</th><th></th></tr></thead>
+      <tbody id="accounts"></tbody>
+    </table>
+    <p class="muted" id="aempty">No accounts linked yet.</p>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <select id="aplat"><option value="stake.us">stake.us</option><option value="stake.com">stake.com</option></select>
+      <input id="alabel" placeholder="label (optional)" style="flex:1;min-width:140px">
+      <input id="atoken" placeholder="x-access-token" style="flex:2;min-width:220px">
+      <button id="aadd">Add account</button>
     </div>
     <div id="msg" class="muted"></div>
   </div>
@@ -139,6 +145,7 @@ async function refresh() {
     $('time').textContent = esc(hj.time || '—');
 
     await loadCodes();
+    await loadAccounts();
     const r = await fetch(cfg.url + '/api/cooldowns', { headers: { 'X-Sync-Key': cfg.key } });
     if (!r.ok) throw new Error('cooldowns ' + r.status);
     const { cooldowns } = await r.json();
@@ -159,7 +166,6 @@ async function refresh() {
   }
 }
 
-$('acc').onchange = () => { cfg.acc = $('acc').value.trim(); saveCfg(); };
 refresh();
 setInterval(refresh, 30000);
 
@@ -180,18 +186,43 @@ setInterval(refresh, 30000);
     } catch (_) {}
   }
 
-  $('acc').value = cfg.acc || '';
-  document.getElementById('queue').onclick = async () => {
-    const account = document.getElementById('acc').value.trim();
-    if (!account) return (document.getElementById('msg').textContent = 'paste your account token first');
-    const r = await fetch(cfg.url + '/api/codes/queue', {
+  document.getElementById('aadd').onclick = async () => {
+    const token = document.getElementById('atoken').value.trim();
+    if (!token) return (document.getElementById('msg').textContent = 'token required');
+    const r = await fetch(cfg.url + '/api/accounts/connect', {
       method: 'POST',
       headers: { 'X-Sync-Key': cfg.key, 'content-type': 'application/json' },
-      body: JSON.stringify({ account, minValue: Number(document.getElementById('minv').value) || 0 }),
+      body: JSON.stringify({ token, platform: document.getElementById('aplat').value, label: document.getElementById('alabel').value.trim() }),
     });
-    document.getElementById('msg').textContent = JSON.stringify(await r.json());
-    loadCodes();
+    document.getElementById('msg').textContent = r.ok ? 'linked' : 'link failed ' + r.status;
+    document.getElementById('atoken').value = '';
+    loadAccounts();
   };
+
+  async function loadAccounts() {
+    try {
+      const { accounts } = await (await fetch(cfg.url + '/api/accounts', { headers: { 'X-Sync-Key': cfg.key } })).json();
+      const rows = accounts || [];
+      document.getElementById('aempty').hidden = rows.length > 0;
+      document.getElementById('accounts').innerHTML = rows.map((a, i) => {
+        const claimed = a.today?.claimed || 0;
+        return `<tr><td>${i + 1}</td><td>${esc(a.label || a.token.slice(0, 10) + '…')}</td><td>${esc(a.platform)}</td>
+          <td class="${claimed >= 10 ? '' : 'muted'}">${claimed}/10</td>
+          <td><input type="checkbox" data-id="${a.id}" ${a.auto ? 'checked' : ''}></td>
+          <td class="muted">${esc(a.lastSeen ? new Date(a.lastSeen).toLocaleTimeString() : '—')}</td>
+          <td><button data-del="${a.id}" class="muted" style="background:none;border:0;cursor:pointer">remove</button></td></tr>`;
+      }).join('');
+      document.querySelectorAll('#accounts input[type=checkbox]').forEach((cb) => {
+        cb.onchange = () => fetch(cfg.url + '/api/accounts/' + cb.dataset.id, {
+          method: 'PATCH', headers: { 'X-Sync-Key': cfg.key, 'content-type': 'application/json' },
+          body: JSON.stringify({ auto: cb.checked }),
+        });
+      });
+      document.querySelectorAll('#accounts button[data-del]').forEach((b) => {
+        b.onclick = () => fetch(cfg.url + '/api/accounts/' + b.dataset.del, { method: 'DELETE', headers: { 'X-Sync-Key': cfg.key } }).then(loadAccounts);
+      });
+    } catch (_) {}
+  }
 </script>
 </body>
 </html>

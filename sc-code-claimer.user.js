@@ -37,7 +37,7 @@
   }`;
   const TRIED = new Map(); // code -> ts, 20 min park
 
-  const cfg = Object.assign({ api: 'http://localhost:3080', key: '', account: '', minValue: 0, enabled: false }, GM_getValue(K, {}));
+  const cfg = Object.assign({ api: 'http://localhost:3080', key: '', account: '', label: '', minValue: 0, enabled: true }, GM_getValue(K, {}));
   const save = () => GM_setValue(K, cfg);
 
   function ui() {
@@ -97,7 +97,7 @@
         else if (h && typeof h === 'object') t = h['x-access-token'] || h.Authorization || h.authorization || '';
         const clean = String(t || '').replace(/^Bearer\s+/i, '').trim();
         if (clean.length > 20 && clean !== cfg.account) {
-          cfg.account = clean; save();
+          cfg.account = clean; save(); linked = false;
           const box = document.getElementById('smkz-tok');
           if (box) box.value = clean;
           log('token captured from page');
@@ -240,6 +240,20 @@
     return msg;
   }
 
+  let linked = false;
+  async function link() {
+    if (linked || !cfg.account) return;
+    try {
+      const r = await fetch(cfg.api + '/api/accounts/connect', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-sync-key': cfg.key },
+        body: JSON.stringify({ platform: PLATFORM, token: cfg.account, label: cfg.label || '' }),
+      });
+      if (r.ok) { linked = true; log('account linked to panel'); }
+      else log('link rejected: ' + r.status);
+    } catch (e) { log('link failed: ' + e.message); }
+  }
+
   async function report(id, state, detail) {
     if (!cfg.api) return;
     try {
@@ -311,7 +325,9 @@
     if (!force && !cfg.enabled) return;
     if (!cfg.api) return log('set panel url first');
     try {
-      const r = await fetch(cfg.api + '/api/codes/due?limit=2', { headers: { 'x-sync-key': cfg.key } });
+      await link();
+      const r = await fetch(cfg.api + '/api/codes/due?limit=2&token=' + encodeURIComponent(cfg.account), { headers: { 'x-sync-key': cfg.key } });
+      if (r.status === 404) { linked = false; return log('account not linked — retrying'); }
       const { jobs } = await r.json();
       const fresh = (jobs || []).filter((j) => {
         const t = TRIED.get(j.code);
@@ -330,7 +346,7 @@
     tsScript().then(top_up);
     setInterval(top_up, 30000);
     pass(false);
-    setInterval(() => pass(false), 75000 + Math.random() * 25000);
+    setInterval(() => pass(false), 60000 + Math.random() * 20000);
   };
   if (document.readyState === 'complete') boot(); else window.addEventListener('load', boot);
 })();
