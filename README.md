@@ -1,41 +1,148 @@
-# Smokerz Sektion — 10-Site Daily Bonus & Reload Auto-Claimer
+# LEAKED.GG Cloud Claimer (CLAIMRR.GG)
 
-Automated daily bonus & VIP reload claimer covering **Stake.us, Shuffle.us, MyPrize.us, Rainbet.us, Rainbet.com, Crown Coins Casino, Modo.us, Pulsz, LoneStar, and RealPrize**.
+A local claimer for Stake bonus codes. Codes are discovered on the server from a public feed, queued against a hard 10-per-account-per-day limit, and claimed from your own logged-in browser tab — because Stake blocks every server-side GraphQL call with Cloudflare.
 
-Supports two execution modes that can run independently or synced together via SQLite + HTTP API:
-1. **Tampermonkey Userscript (`userscript/sc-auto-claimer.user.js`):** 1-click install for external/community users with an in-HUD `⚙` settings drawer (no code editing required).
-2. **24/7 Hosted Playwright Worker (`worker/claimer-worker.js`):** Headless Chromium worker with persistent profile cookies, randomized jitter, token interception, pluggable Turnstile/hCaptcha/reCAPTCHA solving, SQLite WAL storage, and a `discord.js` v14 `/daily-status` command.
+Nothing here is simulated. Discovery, queueing, the daily cap and result recording all run for real and are covered below. Claim execution happens in your tab, which is the only place that has a valid session, a Turnstile token and the right TLS fingerprint.
 
 ---
 
-## Bonus code lane (new)
+## What you get
 
-A second lane claims Stake bonus codes discovered from a public feed: server-side discovery,
-queue and 10/day cap, browser-side claim execution because Stake blocks server-side GraphQL.
-
-- Read `docs/CODES.md` — it states exactly what is proven and what is not.
-- Relay script: `sc-code-claimer.user.js`.
-- Extra env: `DISCOVERY_SEC` (default 60). `MAX_CLAIMS_PER_DAY` is 10, fixed by Stake.
-
-## Option A: External Users (1-Click Tampermonkey Setup)
-1. Install the free **Tampermonkey** browser extension (Chrome, Brave, Edge, Firefox, or Kiwi Browser on Android).
-2. Open the raw userscript link (`https://raw.githubusercontent.com/Traystrees50/sc-daily-claimer/main/userscript/sc-auto-claimer.user.js`) and click **Install**.
-3. Log into your sites normally. Click the **⚙** icon on the bottom-right HUD to toggle active sites, add your personal Discord webhook, or export CSV/JSON claim logs.
+- **Panel** at `http://localhost:3080` — Leaked.GG branded: key card, automation toggles, minimum value, linked accounts, claim history, live codes.
+- **Discovery** every 60 s from `stakestats.net`, storing `available` / `gone` per platform with value and wager.
+- **Queue** that fills each enabled account to the daily cap, highest value first, never re-claiming a code it has already tried.
+- **Relay userscript** that mints Cloudflare Turnstile tokens in a pool and fires `redeemBonusCode` (falling back to `claimBonusCode`) through the page's own `fetch`.
+- **Outcomes in plain words** — `Success`, `already redeemed`, `fully claimed`, `expired`, `invalid code`, `7d wager req`, `rate limited`.
+- **Also present, unchanged:** the old daily/VIP-reload lane (`worker/`, `sc-auto-claimer.user.js`) for the ten casinos.
 
 ---
 
-## Option B: Self-Hosting the 24/7 Playwright Worker & Discord Bot
-1. Open `.env` (already pre-populated with your `CLIENT_ID=1580072533011464335` and a generated `SYNC_API_KEY`) and add your `DISCORD_WEBHOOK_URL`, `DISCORD_TOKEN`, and `GUILD_ID`.
-2. **Windows 1-Click Start:** Double-click `start-claimer.bat`. On first run it installs dependencies, opens Chromium (`npm run login`) so you can sign into all 10 sites once, and then starts the Sync API, 24/7 Worker, and Discord Bot.
-3. **Register Slash Command:** Run `npm run deploy-commands` once to register `/daily-status` in your Discord server.
-4. **Optional Tampermonkey <-> Worker Sync:** In your browser's Tampermonkey HUD (`⚙`), paste `http://localhost:3080` (or your Fly.io URL) into **Cloud Sync API URL** and copy `SYNC_API_KEY` from `.env` into **Cloud Sync API Key**.
+## Requirements
+
+- Windows 10/11 (the panel is served by the same process that does discovery).
+- **Node.js 20 or newer** — https://nodejs.org. The sqlite driver ships prebuilt binaries for Node 20–26; older versions will try to compile.
+- Chrome, Edge or Brave with **Tampermonkey** (or Violentmonkey).
+- A logged-in stake.us account. The relay works only while that tab is open and logged in.
 
 ---
 
-## Fly.io 24/7 Cloud Deployment
-```bash
-fly launch --no-deploy
-fly volumes create claimer_data --size 1
-fly secrets set SYNC_API_KEY="your_key" DISCORD_WEBHOOK_URL="your_webhook" DISCORD_TOKEN="your_token" GUILD_ID="your_guild"
-fly deploy
+## Install
+
+1. Get the folder onto disk, e.g. `C:\claimrr`.
+2. Open a terminal **in that folder**:
+   ```
+   cd /d C:\claimrr
+   ```
+3. Install dependencies:
+   ```
+   npm install
+   ```
+4. Create the config file:
+   ```
+   copy .env.example .env
+   ```
+5. Leave `SYNC_API_KEY=*** empty. The panel is local-only and needs no key; set one only if you expose the port. Clear `PROXY_URL=` too unless you actually run a proxy.
+6. Start it:
+   ```
+   node server/sync-api.js
+   ```
+   Expect `[SYNC-API] Listening on http://0.0.0.0:3080`.
+7. Open http://localhost:3080. The badge must read **api online**. Give the codes panel a minute — a couple of dozen real codes should appear.
+
+---
+
+## Link an account
+
+**Automatic (normal):**
+
+1. Tampermonkey → *Create a new script* → Ctrl+A → paste all of `sc-code-claimer.user.js` → Ctrl+S.
+2. Open `https://stake.us` and log in. Leave the tab open.
+3. A box appears bottom-right. The token fills itself from the tab's own requests; the account links to the panel within seconds and starts working.
+4. If the token does not appear, press **grab**. If that stays empty: F12 → Network → filter `graphql` → any request → Request Headers → copy `x-access-token` into the box, then press **relay**.
+
+**Manual:** paste a token into the key card on the panel and press **Save**.
+
+More tabs = more accounts. Each links separately and is counted separately.
+
+---
+
+## Daily limits, honestly
+
+- Stake allows **10 claims per account per day**, resetting at UTC midnight. The queue never exceeds it; the panel shows `x/10` per account.
+- Codes carry wager requirements. An account that has not wagered enough gets `7d wager req` and the code is finished for that account — nothing can force it through.
+- Both mutations are tried before any form filling. Claim outcomes come from Stake's own error text, translated into the words above.
+- Turnstile tokens live 4 minutes and are kept in a pool of 3, so a claim at drop time does not wait.
+
+---
+
+## Running it 24/7
+
+`node server/sync-api.js` keeps discovering and queueing while the terminal is open. Closing the terminal stops all of it; the tab then has nothing to pull.
+
+- Keep the machine awake and the stake.us tab open.
+- Restart after a reboot: the account and history survive in `data/claimer.db`.
+- `start-all.js` starts the panel plus the old daily worker together if you want both lanes (`node start-all.js`).
+
+---
+
+## Configuration (`.env`)
+
+| Key | Meaning |
+|---|---|
+| `PORT` | Panel port, default 3080 |
+| `SYNC_API_KEY` | Optional. Empty = no key for loopback; set it before exposing the port |
+| `CLAIMER_DB_PATH` | SQLite file, default `./data/claimer.db` |
+| `DISCOVERY_SEC` | Feed poll interval, default 60 |
+| `PROXY_URL` | Optional real proxy for the Playwright worker (not the panel URL) |
+| `DISCORD_WEBHOOK_URL` | Optional webhook for the daily worker's notifications |
+
+---
+
+## Data and backup
+
+Everything is one SQLite file: `data/claimer.db` (WAL mode). Accounts, codes, queue and history are in there. Copy `data/` to back it up; delete it to start clean. `.env` and `data/` are gitignored.
+
+---
+
+## Files
+
 ```
+server/sync-api.js          panel + API + discovery boot
+lib/discovery.js            feed polling, availability mapping, auto queue, daily cap
+db/database.js              schema, prepared statements
+dashboard/index.html        the panel
+sc-code-claimer.user.js     relay userscript (code lane)
+sc-auto-claimer.user.js     older daily/reload userscript
+worker/claimer-worker.js    Playwright daily/reload worker
+docs/CODES.md               how the code lane works, proven vs unproven
+```
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `Cannot GET /` | old copy without the dashboard | pull the latest, restart |
+| Badge `key required` | `.env` has a key and the page has none | blank `SYNC_API_KEY`, restart |
+| Badge `api unreachable` | server not running | `node server/sync-api.js` |
+| Codes list empty for minutes | feed throttling or no drops | check for `feed error` on the panel |
+| Relay logs `no account token yet` | tab not logged in, or capture blocked | log in, press **grab**, or paste the token |
+| `7d wager req` on everything | account's wagering is too low for those codes | play/wager more, or claim lower-value codes |
+| `rate limited` | too many attempts, per account *and* IP | let it sit a few minutes |
+
+---
+
+## Known limits
+
+- Discovery depends on a third-party feed (`stakestats.net`); an outage empties the panel rather than inventing codes.
+- Claim execution needs a live logged-in tab. There is no headless path that survives Cloudflare today.
+- Shuffle has no code lane yet — same for the other nine casinos, which stay on the daily/reload lane.
+- `VIP reload`, `Daily $1` and `Auto-vault` toggles store their state but are not yet driven by the code engine.
+- No login on the panel; it is a local tool. Do not expose port 3080 publicly without setting `SYNC_API_KEY`.
+
+---
+
+## Credits
+
+Daily/reload lane and utilities: original CLAIMRR.GG work. Code lane, panel and relay built on the schema discovered from the leaked 8.6.7 and 5.5.0 clients: `redeemBonusCode`/`claimBonusCode` with a `currency` member (`sweeps` on .us), Turnstile sitekey `0x4AAAAAAAGD4gMGOTFnvupz`.
