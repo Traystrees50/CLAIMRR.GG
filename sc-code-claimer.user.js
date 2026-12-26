@@ -42,8 +42,9 @@
   }`;
   const META_QUERY = `query VipMeta {
     user { id name balances { available { amount currency } } faucet { active value claimInterval lastClaim expireAt }
-           dailyBonus { active lastClaim } vip { level progress } }
+           dailyBonus { active lastClaim } }
   }`;
+  const VIP_QUERY = `query VipMeta { user { id vip { level progress } } }`;
   // Fallback schema used by the 8.x client.
   const CLAIM_MUTATION = `mutation ClaimBonusCode($code: String!, $currency: CurrencyEnum!, $turnstileToken: String) {
     claimBonusCode(code: $code, currency: $currency, turnstileToken: $turnstileToken) {
@@ -124,6 +125,8 @@
   }
 
   async function grabToken() {
+    const cookie = (document.cookie.match(/(?:^|; )session=([^;]*)/) || [])[1];
+    if (cookie && cookie.length > 15) return decodeURIComponent(cookie);
     const fromStorage = ['token', 'session', 'x-access-token'].map((k) => localStorage.getItem(k)).find((v) => v && v.length > 20);
     if (fromStorage) return fromStorage.replace(/^"|"$/g, '');
     return '';
@@ -224,6 +227,11 @@
   }
 
   // The enum member differs per brand; sweeps is correct for .us, fiat codes for .com.
+  function scBalance(u) {
+    const b = (u?.balances || []).map((x) => x.available).find((x) => x && /sweeps|sc/i.test(x.currency));
+    return b ? Number(b.amount) : 0;
+  }
+
   function currencyMember() {
     if (isUs) return cfg.currency || 'sweeps';
     return cfg.currency || 'usdc';
@@ -341,6 +349,8 @@
       const r = await gql(META_QUERY, {}, 'VipMeta', 'query');
       const u = r?.data?.user;
       if (!u) return null;
+      const vip = await gql(VIP_QUERY, {}, 'VipMeta', 'query').then((x) => x?.data?.user?.vip || null).catch(() => null);
+      u.vip = vip;
       const sc = (u.balances || []).map((b) => b.available).find((b) => b && /sweeps|sc/i.test(b.currency));
       const m = {
         token: cfg.account,
@@ -375,9 +385,21 @@
       const next = u.faucet.lastClaim ? new Date(u.faucet.lastClaim).getTime() + (u.faucet.claimInterval || 600000) : 0;
       if (now >= next) {
         lastReloadAt = now;
+        const before = scBalance(u);
         const t = await turnstile();
         const r = await gql(RELOAD_MUTATION, { currency: cur, turnstileToken: t }, 'ClaimFaucet');
-        log(r?.data?.claimReload ? 'reload claimed' : 'reload: ' + (r?.errors?.[0]?.message || 'error'));
+        if (r?.data?.claimReload) {
+          log('reload claimed');
+          const afterUser = r.data.claimReload.reload?.user;
+          const delta = afterUser ? Number((scBalance(afterUser) - before).toFixed(8)) : 0;
+          if (flags.autoVault && delta > 0) {
+            const v = await gql(VAULT_MUTATION, { currency: cur, amount: delta }, 'CreateVaultDeposit');
+            log(v?.data?.createVaultDeposit ? `vaulted ${delta}` : 'vault: ' + (v?.errors?.[0]?.message || 'error'));
+            return afterUser || u;
+          }
+        } else {
+          log('reload: ' + (r?.errors?.[0]?.message || 'error'));
+        }
       }
     }
 
@@ -391,14 +413,7 @@
       }
     }
 
-    if (flags.autoVault) {
-      const sc = (u.balances || []).map((b) => b.available).find((b) => b && /sweeps|sc/i.test(b.currency));
-      const amt = sc ? Number(sc.amount) : 0;
-      if (amt > 0.01) {
-        const r = await gql(VAULT_MUTATION, { currency: cur, amount: amt }, 'CreateVaultDeposit');
-        log(r?.data?.createVaultDeposit ? `vaulted ${amt}` : 'vault: ' + (r?.errors?.[0]?.message || 'error'));
-      }
-    }
+
     return u;
   }
 
