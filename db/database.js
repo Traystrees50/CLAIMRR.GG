@@ -185,8 +185,9 @@ const stmtExpireStale = db.prepare(`
     AND (last_seen IS NULL OR last_seen < datetime('now', '-12 minutes'))
 `);
 const stmtRecent = db.prepare(`
-  SELECT c.code, c.platform, c.value, cc.state, cc.detail, cc.created_at FROM code_claims cc
-  JOIN codes c ON c.id = cc.code_id ORDER BY cc.id DESC LIMIT ?
+  SELECT c.code, c.platform, c.value, cc.state, cc.detail, cc.created_at,
+         (SELECT COALESCE(label, substr(token,1,8)||'…') FROM accounts a WHERE a.token = cc.account) AS who
+  FROM code_claims cc JOIN codes c ON c.id = cc.code_id ORDER BY cc.id DESC LIMIT ?
 `);
 const stmtStat = db.prepare(`SELECT state, COUNT(*) n FROM code_claims GROUP BY state`);
 
@@ -201,7 +202,12 @@ const stmtAccountByToken = db.prepare(`SELECT * FROM accounts WHERE token = ?`);
 const stmtAccountSet = db.prepare(`UPDATE accounts SET enabled = ?, auto = ?, min_value = ? WHERE id = ?`);
 const stmtAccountDel = db.prepare(`DELETE FROM accounts WHERE id = ?`);
 const stmtAccountState = db.prepare(`UPDATE accounts SET state = ?, detail = ?, last_seen = CURRENT_TIMESTAMP WHERE id = ?`);
+const stmtSettingGet = db.prepare(`SELECT k, v FROM settings`);
+const stmtSettingSet = db.prepare(`INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`);
 const stmtClaimsFor = db.prepare(`SELECT state, COUNT(*) n FROM code_claims WHERE account = ? AND date(created_at) = date('now') GROUP BY state`);
+
+export function getSettings() { return Object.fromEntries(stmtSettingGet.all().map(r => [r.k, r.v])); }
+export function setSettings(obj) { for (const [k, v] of Object.entries(obj)) stmtSettingSet.run(k, String(v)); }
 
 export function upsertAccount(platform, label, token) { stmtAccountUpsert.run({ platform, label: label || null, token }); return stmtAccountByToken.get(token); }
 export function listAccounts() { return stmtAccounts.all(); }

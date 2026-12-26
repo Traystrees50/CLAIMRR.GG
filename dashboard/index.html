@@ -3,226 +3,357 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Smokerz Sektion Daily Claimer — Live Dashboard</title>
+<title>LEAKED.GG — Cloud Claimer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230b0c0e'/%3E%3Cpath d='M8 22c0-6 3.6-10 8-10s8 4 8 10' stroke='%23e5484d' stroke-width='2.5' fill='none'/%3E%3Ccircle cx='11.5' cy='13' r='1.6' fill='%23e5484d'/%3E%3Ccircle cx='20.5' cy='13' r='1.6' fill='%23e5484d'/%3E%3C/svg%3E">
 <style>
-:root {
-  --bg: #0a0c10; --panel: #12151c; --border: #1e2430;
-  --neon: #00ff9f; --cyan: #00d4ff; --warn: #ffaa00; --danger: #ff3366;
-  --text: #e0e6ed; --muted: #7a8494;
+:root{
+  --bg:#07080a; --card:#0d0f12; --line:#1b1f24; --ink:#e9edf1; --dim:#79828c;
+  --acc:#e5484d; --acc-dim:#7a2225; --ok:#3ddc84; --warn:#e0b341;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
+  --sans:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
 }
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; line-height: 1.4; }
-header { background: linear-gradient(90deg, #0d1117, #12151c); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.logo { font-size: 1.4rem; font-weight: 700; color: var(--neon); letter-spacing: 1px; }
-.logo span { color: var(--cyan); }
-.status-pill { padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; border: 1px solid var(--muted); color: var(--muted); }
-.status-pill.online { background: #0d2a1f; color: var(--neon); border-color: var(--neon); }
-.status-pill.offline { background: #2a0d15; color: var(--danger); border-color: var(--danger); }
-.container { max-width: 1100px; margin: 0 auto; padding: 16px; }
-.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
-.panel h2 { font-size: 0.95rem; color: var(--cyan); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
-label { display: block; font-size: 0.8rem; color: var(--muted); margin: 8px 0 4px; }
-input { width: 100%; background: #0d1117; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 0.85rem; }
-button { background: #0d2a1f; color: var(--neon); border: 1px solid var(--neon); border-radius: 6px; padding: 8px 16px; cursor: pointer; font-weight: 600; margin-top: 12px; }
-button:hover { background: #124030; }
-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-th, td { padding: 8px 6px; text-align: left; border-bottom: 1px solid #1a1f2a; }
-th { color: var(--cyan); font-weight: 600; }
-.badge { font-size: 0.7rem; padding: 2px 8px; border-radius: 10px; }
-.badge.ok { background: #0d2a1f; color: var(--neon); }
-.badge.pending { background: #2a220d; color: var(--warn); }
-.badge.fail { background: #2a0d15; color: var(--danger); }
-.badge.none { background: #1a1f2a; color: var(--muted); }
-.timer { font-family: monospace; color: var(--neon); }
-.muted { color: var(--muted); font-size: 0.8rem; }
-#msg { margin-top: 10px; font-size: 0.8rem; }
-footer { text-align: center; padding: 20px; color: var(--muted); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 20px; }
+*{box-sizing:border-box}
+html{scrollbar-color:#2b3238 #0b0d10;scrollbar-width:thin}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+.top{position:sticky;top:0;z-index:20;background:rgba(7,8,10,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.topin{max-width:1080px;margin:0 auto;display:flex;align-items:center;gap:20px;padding:10px 16px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:.5px;font-size:15px}
+.brand b{color:var(--acc)}
+.brand svg{width:22px;height:22px}
+.tabs{display:flex;gap:2px;margin-left:auto}
+.tabs button{background:none;border:0;color:var(--dim);font:600 12px var(--sans);letter-spacing:.4px;padding:8px 11px;border-radius:6px;cursor:pointer;text-transform:uppercase}
+.tabs button.on{color:var(--ink);background:#14171b}
+.pill{font:600 10px var(--mono);border:1px solid var(--line);border-radius:99px;padding:4px 9px;color:var(--dim);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.pill i{width:6px;height:6px;border-radius:50%;background:var(--dim)}
+.pill.on{color:var(--ok);border-color:#1d3a2b}
+.pill.on i{background:var(--ok);box-shadow:0 0 7px var(--ok)}
+.pill.bad{color:var(--acc);border-color:var(--acc-dim)}
+.pill.bad i{background:var(--acc)}
+main{max-width:1080px;margin:0 auto;padding:20px 16px 70px}
+h1{font:800 20px/1.2 var(--sans);letter-spacing:-.2px;margin:4px 0 3px}
+.sub{color:var(--dim);font-size:12px;margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:11px;margin-bottom:14px;overflow:hidden}
+.card>h2{font:700 10.5px var(--mono);letter-spacing:1.1px;text-transform:uppercase;color:var(--dim);margin:0;padding:12px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:9px;justify-content:space-between}
+.card .body{padding:6px 14px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #131619}
+.row:last-child{border-bottom:0}
+.row .k{font-size:12.5px}
+.row .k small{display:block;color:var(--dim);font-size:11px;margin-top:1px}
+.mono{font-family:var(--mono);font-size:12px}
+.mask{letter-spacing:1px}
+.tag{font:700 9.5px var(--mono);letter-spacing:.6px;padding:3px 7px;border-radius:4px;text-transform:uppercase;display:inline-block}
+.tag.live{color:var(--ok);background:#10241a;border:1px solid #1d3a2b}
+.tag.lock{color:var(--dim);background:#14171b;border:1px solid var(--line)}
+.tag.warn{color:var(--warn);background:#241f10;border:1px solid #3d3418}
+.tag.bad{color:var(--acc);background:#241112;border:1px solid var(--acc-dim)}
+input,select{background:#070809;border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:8px 10px;font:12px var(--mono);width:100%}
+input:focus,select:focus{outline:0;border-color:var(--acc-dim)}
+button.b{background:#16191d;border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:8px 13px;font:600 12px var(--sans);cursor:pointer;white-space:nowrap}
+button.b:hover{border-color:#2b3238}
+button.b:disabled{opacity:.32;cursor:not-allowed;background:#101215;border-color:#191d21;color:#5d656e}
+button.b:disabled.g,button.b:disabled.r{background:#101215;border-color:#191d21;color:#5d656e}
+.sw input:disabled+i{opacity:.45}
+button.g{background:var(--acc);border-color:var(--acc);color:#fff}
+button.g:hover{background:#f05055}
+button.r{background:#1a1011;border-color:var(--acc-dim);color:#f39092}
+.stack{display:flex;flex-direction:column;gap:8px}
+.inline{display:flex;gap:8px;align-items:center}
+.sw{position:relative;width:38px;height:21px;flex:0 0 auto;cursor:pointer;display:inline-block}
+.sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.sw i{position:absolute;inset:0;background:#1a1e22;border:1px solid var(--line);border-radius:99px;transition:.18s}
+.sw i::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#5d656e;transition:.18s}
+.sw input:checked+i{background:#2a1013;border-color:var(--acc)}
+.sw input:checked+i::after{left:19px;background:var(--acc)}
+table{width:100%;border-collapse:collapse}
+th{font:700 9.5px var(--mono);letter-spacing:.9px;text-transform:uppercase;color:var(--dim);text-align:left;padding:9px 14px;border-bottom:1px solid var(--line);font-weight:700}
+td{padding:9px 14px;border-bottom:1px solid #121518;font-size:12px;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td.code{font-family:var(--mono);font-size:11.5px}
+td.time{color:var(--dim);font:11px var(--mono);white-space:nowrap}
+td.val{font-family:var(--mono);color:var(--ok)}
+.empty{color:var(--dim);text-align:center;padding:24px 12px;font-size:12px}
+.counter{font:700 10.5px var(--mono);color:var(--dim)}
+.foot{color:#5c646d;font-size:11px;text-align:center;padding:16px 0 0}
+.foot a{color:var(--dim);text-decoration:none;border-bottom:1px dotted #2b3238}
+.sect{display:none}
+.sect.on{display:block}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+.stat b{display:block;font:800 17px var(--mono);margin-bottom:1px}
+.stat span{font:600 9.5px var(--mono);letter-spacing:.8px;color:var(--dim);text-transform:uppercase}
+.muted{color:var(--dim)}
+@media(max-width:680px){
+  .topin{gap:10px;padding:9px 12px;flex-wrap:wrap}
+  .tabs{order:3;width:100%;margin:0}
+  .tabs button{flex:1 1 auto;padding:9px 6px;font-size:11px}
+  .stats{grid-template-columns:1fr 1fr}
+  main{padding:14px 12px 60px}
+  th,td{padding:8px 10px}
+}
 </style>
 </head>
 <body>
-<header>
-  <div class="logo">SMOKERZ SEKTION <span>// DAILY CLAIMER — LIVE</span></div>
-  <div id="pill" class="status-pill">● CONNECTING…</div>
-</header>
-
-<div class="container">
-  <div class="panel">
-    <h2>Accounts — linked by the relay, no keys</h2>
-    <p class="muted">Open stake.us with the relay installed and logged in; it links itself. Automation queues every enabled account up to Stake's 10/day, highest value first.</p>
-    <table>
-      <thead><tr><th>#</th><th>Account</th><th>Platform</th><th>Today</th><th>Auto</th><th>Last seen</th><th></th></tr></thead>
-      <tbody id="accounts"></tbody>
-    </table>
-    <p class="muted" id="aempty">No accounts linked yet.</p>
-    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-      <select id="aplat"><option value="stake.us">stake.us</option><option value="stake.com">stake.com</option></select>
-      <input id="alabel" placeholder="label (optional)" style="flex:1;min-width:140px">
-      <input id="atoken" placeholder="x-access-token" style="flex:2;min-width:220px">
-      <button id="aadd">Add account</button>
+<div class="top">
+  <div class="topin">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#101215"/><path d="M8 23c0-6.2 3.6-10.5 8-10.5s8 4.3 8 10.5" stroke="#e5484d" stroke-width="2.4"/><circle cx="11.6" cy="13.4" r="1.7" fill="#e5484d"/><circle cx="20.4" cy="13.4" r="1.7" fill="#e5484d"/></svg>
+      <span>LEAKED<b>.GG</b></span>
     </div>
-    <div id="msg" class="muted"></div>
-  </div>
-
-  <div class="panel">
-    <h2>Platform Cooldowns — live from SQLite</h2>
-    <table>
-      <thead><tr><th>#</th><th>Platform</th><th>Key</th><th>Status</th><th>Next claim</th><th>Source</th><th>Updated</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
-    <p class="muted" id="empty" hidden>No claim data yet — sites appear here as the worker / userscript records cooldowns.</p>
-  </div>
-
-  <div class="panel" id="codes">
-    <h2>Bonus Codes — discovery live</h2>
-    <p class="muted" id="cstat">—</p>
-    <table>
-      <thead><tr><th>Code</th><th>Value</th><th>State</th></tr></thead>
-      <tbody id="clist"></tbody>
-    </table>
-    <p class="muted" id="cempty" hidden>Nothing queued yet.</p>
-  </div>
-
-  <div class="panel">
-    <h2>Service</h2>
-    <table>
-      <tbody>
-        <tr><td>API health</td><td id="health" class="muted">—</td></tr>
-        <tr><td>Service time</td><td id="time" class="muted">—</td></tr>
-        <tr><td>Dashboard refresh</td><td class="muted">every 30s</td></tr>
-      </tbody>
-    </table>
+    <div class="tabs">
+      <button data-tab="claimer" class="on">Claimer</button>
+      <button data-tab="history">History</button>
+      <button data-tab="codes">Codes</button>
+    </div>
+    <button class="b" id="refresh" style="padding:5px 10px;font-size:11px">Refresh</button>
+    <div class="pill" id="pill"><i></i><span id="pilltext">connecting</span></div>
   </div>
 </div>
 
-<footer>
-  Shows only real data from the Sync API (/health, /api/cooldowns). No simulated stats.
-  Single-account per site; no CAPTCHA solving or anti-detection features — by design.
-</footer>
+<main>
+  <section class="sect on" id="tab-claimer">
+    <h1>Cloud Claimer</h1>
+    <p class="sub">Codes are discovered server-side and claimed from your own logged-in tab. Stake caps 10 per account per day, UTC reset.</p>
+
+    <div class="stats">
+      <div class="stat"><b id="sClaimed">0</b><span>claimed today, all accounts</span></div>
+      <div class="stat"><b id="sQueued">0</b><span>queued, awaiting tab</span></div>
+      <div class="stat"><b id="sAccounts">0</b><span>accounts</span></div>
+      <div class="stat"><b id="sCodes">0</b><span>codes live</span></div>
+    </div>
+
+    <div class="card">
+      <h2>Stake API key &amp; currency</h2>
+      <div class="body stack" style="padding-bottom:12px">
+        <div class="row">
+          <div class="k">Current key <small class="mono mask" id="keyMask">none linked</small></div>
+          <span class="tag lock" id="keyState">unlinked</span>
+        </div>
+        <div class="row"><div class="k">Platform</div><span class="mono">Stake.us</span></div>
+        <div class="row"><div class="k">Currency <small>codes pay in sweeps cash; the .us brand has no other option</small></div><span class="tag lock">sweeps</span></div>
+        <label class="mono" style="font-size:10px;letter-spacing:.8px;color:var(--dim);text-transform:uppercase">Account token <small style="text-transform:none;letter-spacing:0;font-family:var(--sans)">— DevTools → Network → any graphql request → Request Headers → x-access-token</small></label>
+        <div class="inline">
+          <input id="keyIn" placeholder="x-access-token" autocomplete="off">
+          <button class="b g" id="keySave" disabled>Save</button>
+          <button class="b r" id="keyRemove" disabled>Remove</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Automation <span class="counter" id="autoHint">needs a linked account</span></h2>
+      <div class="body">
+        <div class="row">
+          <div class="k">VIP reload <small>10-minute reloads, claimed as they unlock</small></div>
+          <label class="sw"><input type="checkbox" id="tgReload"><i></i></label>
+        </div>
+        <div class="row">
+          <div class="k">Daily $1 bonus <small>stake.us daily faucet</small></div>
+          <label class="sw"><input type="checkbox" id="tgDaily"><i></i></label>
+        </div>
+        <div class="row">
+          <div class="k">Auto-vault bonus codes <small>sweep claimed balance into the vault</small></div>
+          <label class="sw"><input type="checkbox" id="tgVault"><i></i></label>
+        </div>
+        <div class="row">
+          <div class="k">Minimum claim value <small>0 keeps every code; raise it to skip low ones</small></div>
+          <div class="inline" style="width:132px"><input id="minIn" type="number" min="0" step="1" placeholder="0"><button class="b" id="minSave">Set</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Linked accounts <span class="counter" id="accCount">0</span></h2>
+      <table><thead><tr><th>Account</th><th>Platform</th><th>Today</th><th>Auto</th><th>Seen</th><th></th></tr></thead>
+        <tbody id="accRows"></tbody></table>
+      <div class="empty" id="accEmpty">Nothing linked yet. Paste a token in the key panel above, or let the relay link itself when stake.us opens.</div>
+      <div class="inline" id="accAdd" style="padding:12px 14px;border-top:1px solid var(--line)">
+        <select id="aplat" style="width:120px"><option value="stake.us">stake.us</option><option value="stake.com">stake.com</option></select>
+        <input id="atoken" placeholder="x-access-token">
+        <button class="b" id="aadd">Add</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Recent codes <span class="counter" id="codeCount">0</span></h2>
+      <table><thead><tr><th>Code</th><th>Value</th><th>State</th></tr></thead><tbody id="codeRows"></tbody></table>
+      <div class="empty" id="codeEmpty">Discovery is warming up.</div>
+    </div>
+  </section>
+
+  <section class="sect" id="tab-history">
+    <h1>Claim history</h1>
+    <p class="sub">Every attempt with the platform's own answer, newest first.</p>
+    <div class="card">
+      <h2>Claims <label class="inline" style="gap:6px;font:600 10px var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.7px;cursor:pointer"><input type="checkbox" id="hideInvalid" style="width:auto">hide invalid</label></h2>
+      <table><thead><tr><th>Code</th><th>Account</th><th>Value</th><th>Result</th><th>When</th></tr></thead><tbody id="histRows"></tbody></table>
+      <div class="empty" id="histEmpty">Nothing claimed yet.</div>
+    </div>
+  </section>
+
+  <section class="sect" id="tab-codes">
+    <h1>Live codes</h1>
+    <p class="sub">Straight from the discovery feed, with the platform's availability state.</p>
+    <div class="card">
+      <table><thead><tr><th>Code</th><th>Value</th><th>State</th></tr></thead><tbody id="liveRows"></tbody></table>
+      <div class="empty" id="liveEmpty">No codes in the feed right now.</div>
+    </div>
+  </section>
+
+  <p class="foot">LEAKED.GG claimer · not affiliated with Stake · <a href="https://github.com/Traystrees50/CLAIMRR.GG" target="_blank" rel="noopener">source</a></p>
+</main>
 
 <script>
-const SITES = [
-  ['Stake.us','stake_us'], ['Shuffle.us','shuffle_us'], ['MyPrize.us','myprize_us'],
-  ['Rainbet.us','rainbet_us'], ['Rainbet.com','rainbet_com'], ['Crown Coins','crowncoins'],
-  ['Modo.us','modo'], ['Pulsz','pulsz'], ['LoneStar','lonestar'], ['RealPrize','realprize'],
-];
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const saved = JSON.parse(localStorage.getItem('smokerz-dash') || '{}');
-// the page is served by the API, so its own origin always wins over a stale saved URL
-let cfg = { url: location.origin, key: saved.key || '', acc: saved.acc || '' };
-const saveCfg = () => localStorage.setItem('smokerz-dash', JSON.stringify(cfg));
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const H = { 'X-Sync-Key': '' };
+let hideInvalid = false;
 
-function fmtCountdown(ms) {
-  if (ms <= 0) return 'READY NOW';
-  const s = Math.floor(ms / 1000);
-  const h = String(Math.floor(s/3600)).padStart(2,'0');
-  const m = String(Math.floor((s%3600)/60)).padStart(2,'0');
-  const sec = String(s%60).padStart(2,'0');
-  return `${h}:${m}:${sec}`;
-}
-function badge(status) {
-  if (status === 'CLAIMED') return '<span class="badge ok">CLAIMED</span>';
-  if (status === 'CAPTCHA' || status === 'NO_AUTH') return '<span class="badge fail">' + esc(status) + '</span>';
-  if (status === 'ERROR') return '<span class="badge fail">ERROR</span>';
-  if (status) return '<span class="badge pending">' + esc(status) + '</span>';
-  return '<span class="badge none">NO DATA</span>';
+const LABEL = {
+  claimed: ['Success', 'live'], already: ['Already redeemed', 'lock'], gone: ['Fully claimed', 'warn'],
+  ineligible: ['7d wager req', 'warn'], failed: ['Invalid', 'bad'], retry: ['Retrying', 'lock'], queued: ['Queued', 'lock'],
+};
+
+function pill(state, text) {
+  $('pill').className = 'pill' + (state === 'on' ? ' on' : state === 'bad' ? ' bad' : '');
+  $('pilltext').textContent = text;
 }
 
-async function refresh() {
-  const pill = $('pill');
-  try {
-    const h = await fetch(cfg.url + '/health', { headers: { 'X-Sync-Key': cfg.key } });
-    if (h.status === 401) {
-      pill.textContent = '● KEY REQUIRED — blank SYNC_API_KEY in .env';
-      pill.className = 'status-pill fail';
-      return;
-    }
-    if (!h.ok) throw new Error('health ' + h.status);
-    const hj = await h.json();
-    pill.textContent = '● API ONLINE';
-    pill.className = 'status-pill online';
-    $('health').textContent = 'OK (' + esc(hj.service || 'sync-api') + ')';
-    $('time').textContent = esc(hj.time || '—');
-
-    await loadCodes();
-    await loadAccounts();
-    const r = await fetch(cfg.url + '/api/cooldowns', { headers: { 'X-Sync-Key': cfg.key } });
-    if (!r.ok) throw new Error('cooldowns ' + r.status);
-    const { cooldowns } = await r.json();
-    const now = Date.now();
-    const rows = SITES.map(([name, key], i) => {
-      const c = cooldowns?.[key];
-      if (!c) return `<tr><td>${i+1}</td><td>${esc(name)}</td><td class="muted">${key}</td><td>${badge('')}</td><td class="muted">—</td><td class="muted">—</td><td class="muted">—</td></tr>`;
-      const left = c.next_claim_at - now;
-      const next = left <= 0 ? '<span class="timer">READY NOW</span>' : '<span class="timer">' + fmtCountdown(left) + '</span>';
-      return `<tr><td>${i+1}</td><td>${esc(name)}</td><td class="muted">${key}</td><td>${badge(c.last_status)}</td><td>${next}</td><td>${esc(c.source || '—')}</td><td class="muted">${esc(c.updated_at || '—')}</td></tr>`;
-    }).join('');
-    $('rows').innerHTML = rows;
-    $('empty').hidden = Object.keys(cooldowns || {}).length > 0;
-  } catch (e) {
-    pill.textContent = '● API UNREACHABLE';
-    pill.className = 'status-pill offline';
-    $('health').textContent = 'error: ' + esc(e.message);
-  }
-}
-
-refresh();
-setInterval(refresh, 30000);
-
-  async function loadCodes() {
-    try {
-      const st = await (await fetch(cfg.url + '/api/codes/status', { headers: { 'X-Sync-Key': cfg.key } })).json();
-      const d = st.discovery || {};
-      document.getElementById('cstat').textContent =
-        `${d.inserted ?? 0} available codes seen · ${d.polls ?? 0} polls · last ${d.lastPoll ? new Date(d.lastPoll).toLocaleTimeString() : '—'}` +
-        (d.lastError ? ` · feed error: ${d.lastError}` : '') +
-        ` · claimed ${st.claims?.claimed ?? 0}`;
-      const h = await (await fetch(cfg.url + '/api/codes/history?limit=20', { headers: { 'X-Sync-Key': cfg.key } })).json();
-      const rows = h.rows || [];
-      document.getElementById('cempty').hidden = rows.length > 0;
-      document.getElementById('clist').innerHTML = rows
-        .map((r) => `<tr><td>${r.code}</td><td>${r.value ?? '—'}</td><td class="muted">${r.state}${r.detail ? ' · ' + String(r.detail).slice(0, 40) : ''}</td></tr>`)
-        .join('');
-    } catch (_) {}
-  }
-
-  document.getElementById('aadd').onclick = async () => {
-    const token = document.getElementById('atoken').value.trim();
-    if (!token) return (document.getElementById('msg').textContent = 'token required');
-    const r = await fetch(cfg.url + '/api/accounts/connect', {
-      method: 'POST',
-      headers: { 'X-Sync-Key': cfg.key, 'content-type': 'application/json' },
-      body: JSON.stringify({ token, platform: document.getElementById('aplat').value, label: document.getElementById('alabel').value.trim() }),
-    });
-    document.getElementById('msg').textContent = r.ok ? 'linked' : 'link failed ' + r.status;
-    document.getElementById('atoken').value = '';
-    loadAccounts();
+document.querySelectorAll('.tabs button').forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    document.querySelectorAll('.sect').forEach((s) => s.classList.remove('on'));
+    $('tab-' + b.dataset.tab).classList.add('on');
   };
+});
 
-  async function loadAccounts() {
-    try {
-      const { accounts } = await (await fetch(cfg.url + '/api/accounts', { headers: { 'X-Sync-Key': cfg.key } })).json();
-      const rows = accounts || [];
-      document.getElementById('aempty').hidden = rows.length > 0;
-      document.getElementById('accounts').innerHTML = rows.map((a, i) => {
-        const claimed = a.today?.claimed || 0;
-        return `<tr><td>${i + 1}</td><td>${esc(a.label || a.token.slice(0, 10) + '…')}</td><td>${esc(a.platform)}</td>
-          <td class="${claimed >= 10 ? '' : 'muted'}">${claimed}/10</td>
-          <td><input type="checkbox" data-id="${a.id}" ${a.auto ? 'checked' : ''}></td>
-          <td class="muted">${esc(a.lastSeen ? new Date(a.lastSeen).toLocaleTimeString() : '—')}</td>
-          <td><button data-del="${a.id}" class="muted" style="background:none;border:0;cursor:pointer">remove</button></td></tr>`;
-      }).join('');
-      document.querySelectorAll('#accounts input[type=checkbox]').forEach((cb) => {
-        cb.onchange = () => fetch(cfg.url + '/api/accounts/' + cb.dataset.id, {
-          method: 'PATCH', headers: { 'X-Sync-Key': cfg.key, 'content-type': 'application/json' },
-          body: JSON.stringify({ auto: cb.checked }),
-        });
-      });
-      document.querySelectorAll('#accounts button[data-del]').forEach((b) => {
-        b.onclick = () => fetch(cfg.url + '/api/accounts/' + b.dataset.del, { method: 'DELETE', headers: { 'X-Sync-Key': cfg.key } }).then(loadAccounts);
-      });
-    } catch (_) {}
-  }
+const get = async (p) => (await fetch(p, { headers: H })).json();
+const send = (m, p, b) => fetch(p, { method: m, headers: { ...H, 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined });
+
+async function loadHealth() {
+  try {
+    const r = await fetch('/health', { headers: H });
+    if (r.status === 401) return pill('bad', 'key required in .env');
+    if (!r.ok) throw new Error(r.status);
+    pill('on', 'api online · ' + new Date().toLocaleTimeString());
+  } catch (_) { pill('bad', 'api unreachable'); }
+}
+
+async function loadSettings() {
+  const s = await get('/api/settings').catch(() => ({}));
+  $('tgReload').checked = !!s.vipReload;
+  $('tgDaily').checked = !!s.dailyBonus;
+  $('tgVault').checked = !!s.autoVault;
+  $('minIn').value = s.minValue ?? 0;
+}
+
+async function loadAccounts() {
+  const { accounts } = await get('/api/accounts').catch(() => ({ accounts: [] }));
+  const rows = accounts || [];
+  $('accCount').textContent = rows.length;
+  $('sAccounts').textContent = rows.length;
+  $('accEmpty').hidden = rows.length > 0;
+  const key = localStorage.getItem('lk-token') || '';
+  const linked = rows.length > 0;
+  $('keyMask').textContent = linked ? (key ? key.slice(0, 6) + '••••••••' + key.slice(-4) : rows[0].id ? 'stored server-side' : 'none') : 'none linked';
+  $('keyState').textContent = linked ? 'active' : 'unlinked';
+  $('keyState').className = 'tag ' + (linked ? 'live' : 'lock');
+  $('keyRemove').disabled = !linked;
+  $('keySave').disabled = !$('keyIn').value.trim();
+  $('aadd').disabled = !$('atoken').value.trim();
+  $('atoken').oninput = () => { $('aadd').disabled = !$('atoken').value.trim(); };
+  ['tgReload', 'tgDaily', 'tgVault', 'minIn'].forEach((id) => { $(id).disabled = !linked; });
+  $('autoHint').textContent = linked ? 'queues every enabled account' : 'needs a linked account';
+  $('accRows').innerHTML = rows.map((a) => {
+    const claimed = a.today?.claimed || 0;
+    return `<tr><td class="mono">${esc(a.label || a.platform)}</td><td class="muted mono">${esc(a.platform)}</td>
+      <td class="val" style="${claimed ? '' : 'color:var(--dim)'}">${claimed}/10</td>
+      <td><label class="sw"><input type="checkbox" data-auto="${a.id}" ${a.auto ? 'checked' : ''}><i></i></label></td>
+      <td class="time">${a.lastSeen ? new Date(a.lastSeen).toLocaleTimeString() : '—'}</td>
+      <td><button class="b" data-del="${a.id}" style="padding:4px 8px;font-size:11px">Remove</button></td></tr>`;
+  }).join('');
+  document.querySelectorAll('[data-auto]').forEach((cb) => {
+    cb.onchange = () => send('PATCH', '/api/accounts/' + cb.dataset.auto, { auto: cb.checked });
+  });
+  document.querySelectorAll('[data-del]').forEach((b) => {
+    b.onclick = () => send('DELETE', '/api/accounts/' + b.dataset.del).then(loadAccounts);
+  });
+}
+
+async function loadCodes() {
+  const st = await get('/api/codes/status').catch(() => ({}));
+  const { rows } = await get('/api/codes/history?limit=14').catch(() => ({ rows: [] }));
+  const list = rows || [];
+  const stats = st.claims || {};
+  $('sClaimed').textContent = stats.claimed ?? 0;
+  $('sQueued').textContent = stats.queued ?? 0;
+  $('sCodes').textContent = st.discovery?.inserted ?? 0;
+  $('codeCount').textContent = list.length;
+  $('codeEmpty').hidden = list.length > 0;
+  const cell = (r) => {
+    const [label, cls] = LABEL[r.state] || [r.state, 'lock'];
+    return `<tr><td class="code">${esc(r.code)}</td><td class="val">${r.value != null ? '$' + r.value : '—'}</td><td><span class="tag ${cls}">${esc(label)}</span></td></tr>`;
+  };
+  $('codeRows').innerHTML = list.map(cell).join('');
+  $('liveRows').innerHTML = list.map(cell).join('');
+  $('liveEmpty').hidden = list.length > 0;
+}
+
+async function loadHistory() {
+  const { rows } = await get('/api/codes/history?limit=60').catch(() => ({ rows: [] }));
+  const list = (rows || []).filter((r) => !hideInvalid || r.state === 'claimed' || r.state === 'ineligible');
+  $('histEmpty').hidden = list.length > 0;
+  $('histRows').innerHTML = list.map((r) => {
+    const [label, cls] = LABEL[r.state] || [r.state, 'lock'];
+    return `<tr><td class="code">${esc(r.code)}</td><td class="mono muted">${esc(r.who || '—')}</td>
+      <td class="val">${r.value != null ? '$' + r.value : '—'}</td>
+      <td><span class="tag ${cls}">${esc(label)}</span>${r.detail && r.state !== 'claimed' ? ` <span class="time">${esc(String(r.detail).slice(0, 46))}</span>` : ''}</td>
+      <td class="time">${r.created_at ? new Date(r.created_at + 'Z').toLocaleTimeString() : '—'}</td></tr>`;
+  }).join('');
+}
+
+$('keyIn').oninput = () => { $('keySave').disabled = !$('keyIn').value.trim(); };
+
+$('aadd').onclick = async () => {
+  const token = $('atoken').value.trim();
+  if (!token) return;
+  await send('POST', '/api/accounts/connect', { token, platform: $('aplat').value });
+  $('atoken').value = '';
+  loadAccounts();
+};
+
+$('keySave').onclick = async () => {
+  const token = $('keyIn').value.trim();
+  if (!token) return;
+  await send('POST', '/api/accounts/connect', { token, platform: 'stake.us' });
+  localStorage.setItem('lk-token', token);
+  $('keyIn').value = '';
+  loadAccounts();
+};
+
+$('keyRemove').onclick = async () => {
+  const { accounts } = await get('/api/accounts').catch(() => ({ accounts: [] }));
+  for (const a of accounts || []) await send('DELETE', '/api/accounts/' + a.id);
+  localStorage.removeItem('lk-token');
+  loadAccounts();
+};
+
+$('minSave').onclick = () => send('PATCH', '/api/settings', { minValue: Number($('minIn').value) || 0 });
+[['tgReload', 'vipReload'], ['tgDaily', 'dailyBonus'], ['tgVault', 'autoVault']].forEach(([id, key]) => {
+  $(id).onchange = () => send('PATCH', '/api/settings', { [key]: $(id).checked });
+});
+$('hideInvalid').onchange = (e) => { hideInvalid = e.target.checked; loadHistory(); };
+
+async function tick() {
+  await loadHealth();
+  await loadSettings();
+  await loadAccounts();
+  await loadCodes();
+  await loadHistory();
+}
+$('refresh').onclick = () => { tick(); $('refresh').textContent = 'Refreshed'; setTimeout(() => ($('refresh').textContent = 'Refresh'), 1200); };
+tick();
+setInterval(tick, 20000);
 </script>
 </body>
 </html>

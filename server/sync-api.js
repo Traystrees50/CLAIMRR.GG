@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getAllCooldowns, upsertCooldown, insertLog, claimedToday, dueClaims, setClaimResult, recentClaims, claimStats } from '../db/database.js';
 import { startDiscovery, discoveryStats, queueForAccount, MAX_CLAIMS_PER_DAY } from '../lib/discovery.js';
-import { upsertAccount, listAccounts, accountByToken, setAccount, removeAccount, setAccountState, todayFor } from '../db/database.js';
+import { getSettings, setSettings, upsertAccount, listAccounts, accountByToken, setAccount, removeAccount, setAccountState, todayFor } from '../db/database.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3080);
@@ -69,6 +69,18 @@ app.patch('/api/accounts/:id', requireSyncKey, (req, res) => {
 
 app.delete('/api/accounts/:id', requireSyncKey, (req, res) => {
   removeAccount(Number(req.params.id));
+  res.json({ ok: true });
+});
+
+app.get('/api/settings', requireSyncKey, (_req, res) => {
+  res.json(Object.assign({ vipReload: true, dailyBonus: true, autoVault: false, minValue: 0 }, getSettings()));
+});
+
+app.patch('/api/settings', requireSyncKey, (req, res) => {
+  const allowed = ['vipReload', 'dailyBonus', 'autoVault', 'minValue'];
+  const patch = {};
+  for (const k of allowed) if (k in (req.body || {})) patch[k] = req.body[k];
+  setSettings(patch);
   res.json({ ok: true });
 });
 
