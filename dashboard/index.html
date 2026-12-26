@@ -23,7 +23,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.5 var(--sans);-w
 .tabs{display:flex;gap:2px;margin-left:auto}
 .tabs button{background:none;border:0;color:var(--dim);font:600 12px var(--sans);letter-spacing:.4px;padding:8px 11px;border-radius:6px;cursor:pointer;text-transform:uppercase}
 .tabs button.on{color:var(--ink);background:#14171b}
-.pill{font:600 10px var(--mono);border:1px solid var(--line);border-radius:99px;padding:4px 9px;color:var(--dim);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.pill{margin-top:2px;font:600 10px var(--mono);border:1px solid var(--line);border-radius:99px;padding:4px 9px;color:var(--dim);display:flex;align-items:center;gap:6px;white-space:nowrap}
 .pill i{width:6px;height:6px;border-radius:50%;background:var(--dim)}
 .pill.on{color:var(--ok);border-color:#1d3a2b}
 .pill.on i{background:var(--ok);box-shadow:0 0 7px var(--ok)}
@@ -79,16 +79,16 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
 .sect{display:none}
 .sect.on{display:block}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 12px;min-height:66px;display:flex;flex-direction:column;justify-content:flex-end}
 .stat b{display:block;font:800 17px var(--mono);margin-bottom:1px}
-.stat span{font:600 9.5px var(--mono);letter-spacing:.8px;color:var(--dim);text-transform:uppercase}
+.stat span{font:600 9.5px var(--mono);letter-spacing:.8px;color:var(--dim);text-transform:uppercase;line-height:1.25}
 .muted{color:var(--dim)}
 @media(max-width:680px){
   .card>h2{flex-wrap:wrap;gap:4px 8px}
   .card>h2 .counter{order:3;flex-basis:100%;font-weight:600}
   .inline{flex-wrap:wrap}
   .inline>input{flex:1 1 100%}
-  .inline>button{flex:1 1 auto}
+  .inline>button{flex:1 1 0}
   .row .inline{width:100% !important}
   .row{flex-wrap:wrap}
   .row .k{flex:1 1 100%}
