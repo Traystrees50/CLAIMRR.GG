@@ -66,6 +66,21 @@ footer { text-align: center; padding: 20px; color: var(--muted); font-size: 0.8r
     <p class="muted" id="empty" hidden>No claim data yet — sites appear here as the worker / userscript records cooldowns.</p>
   </div>
 
+  <div class="panel" id="codes">
+    <h2>Bonus Codes — discovery live</h2>
+    <p class="muted" id="cstat">—</p>
+    <div style="display:flex;gap:8px;margin:8px 0">
+      <input id="acc" placeholder="account token (optional)" style="flex:1">
+      <input id="minv" type="number" placeholder="min $" style="width:90px">
+      <button id="queue">Queue claims</button>
+    </div>
+    <table>
+      <thead><tr><th>Code</th><th>Value</th><th>State</th></tr></thead>
+      <tbody id="clist"></tbody>
+    </table>
+    <p class="muted" id="cempty" hidden>Nothing queued yet.</p>
+  </div>
+
   <div class="panel">
     <h2>Service</h2>
     <table>

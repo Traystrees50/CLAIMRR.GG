@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { getAllCooldowns, upsertCooldown, insertLog, claimedToday, dueClaims, setClaimResult, recentClaims, claimStats } from '../db/database.js';
 import { startDiscovery, discoveryStats, queueForAccount, MAX_CLAIMS_PER_DAY } from '../lib/discovery.js';
 
@@ -11,6 +13,11 @@ const DISCORD_WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL || '';
 
 app.use(cors());
 app.use(express.json());
+
+// dashboard is static and lives beside the server
+const DASH_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dashboard');
+app.use(express.static(DASH_DIR));
+app.get('/', (_req, res) => res.sendFile(path.join(DASH_DIR, 'index.html')));
 
 function requireSyncKey(req, res, next) {
   if (!SYNC_API_KEY) return next();
