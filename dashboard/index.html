@@ -76,6 +76,13 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
 .counter{font:700 10.5px var(--mono);color:var(--dim)}
 .foot{color:#5c646d;font-size:11px;text-align:center;padding:16px 0 0}
 .foot a{color:var(--dim);text-decoration:none;border-bottom:1px dotted #2b3238}
+.gate{position:fixed;inset:0;background:#07080a;z-index:50;display:none;align-items:center;justify-content:center;padding:20px}
+.gate.on{display:flex}
+.gatebox{width:100%;max-width:330px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.prof{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.prof .av{width:38px;height:38px;border-radius:50%;background:#14171b;border:1px solid var(--line);display:grid;place-items:center;font:700 14px var(--mono);color:var(--acc)}
+.bar{height:5px;background:#14171b;border-radius:99px;overflow:hidden;margin-top:5px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),#f5c542)}
 .sect{display:none}
 .sect.on{display:block}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
@@ -104,6 +111,19 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
 </style>
 </head>
 <body>
+<div id="gate" class="gate">
+  <div class="gatebox">
+    <div class="brand" style="margin-bottom:14px"><svg viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#101215"/><path d="M8 23c0-6.2 3.6-10.5 8-10.5s8 4.3 8 10.5" stroke="#e5484d" stroke-width="2.4"/><circle cx="11.6" cy="13.4" r="1.7" fill="#e5484d"/><circle cx="20.4" cy="13.4" r="1.7" fill="#e5484d"/></svg><span>LEAKED<b>.GG</b></span></div>
+    <h1 id="gateTitle" style="font-size:16px;margin:0 0 4px">Sign in</h1>
+    <p class="sub" id="gateSub" style="margin-bottom:12px">Your accounts never leave this machine without these two fields.</p>
+    <div class="stack">
+      <input id="gUser" placeholder="username" autocomplete="username">
+      <input id="gPin" placeholder="pin" type="password" inputmode="numeric" autocomplete="current-password">
+      <button class="b g" id="gGo">Continue</button>
+    </div>
+    <p class="sub" id="gMsg" style="margin:10px 0 0;color:#e5484d"></p>
+  </div>
+</div>
 <div class="top">
   <div class="topin">
     <div class="brand">
@@ -114,6 +134,7 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
       <button data-tab="claimer" class="on">Claimer</button>
       <button data-tab="history">History</button>
       <button data-tab="codes">Codes</button>
+      <button data-tab="install">Install</button>
     </div>
     <button class="b" id="refresh" style="padding:5px 10px;font-size:11px">Refresh</button>
     <div class="pill" id="pill"><i></i><span id="pilltext">connecting</span></div>
@@ -130,6 +151,18 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
       <div class="stat"><b id="sQueued">0</b><span>queued, awaiting tab</span></div>
       <div class="stat"><b id="sAccounts">0</b><span id="accStatLbl">accounts</span></div>
       <div class="stat"><b id="sCodes">0</b><span>codes live</span></div>
+    </div>
+
+    <div class="card" id="profCard" hidden>
+      <h2>Account profile</h2>
+      <div class="prof">
+        <div class="av" id="profAv">?</div>
+        <div style="flex:1">
+          <div class="mono" id="profName">—</div>
+          <div class="muted" style="font-size:11px">VIP <span id="profLvl">—</span> · balance <span id="profBal">—</span> SC</div>
+          <div class="bar"><i id="profBar" style="width:0%"></i></div>
+        </div>
+      </div>
     </div>
 
     <div class="card">
@@ -210,6 +243,23 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
     </div>
   </section>
 
+  <section class="sect" id="tab-install">
+    <h1>Install the relay</h1>
+    <p class="sub">The relay is the only part that runs in the browser. It claims what the panel queues, and reports back.</p>
+    <div class="card">
+      <h2>Steps</h2>
+      <div class="body" style="padding:14px">
+        <ol style="margin:0;padding-left:18px;line-height:2">
+          <li>Install <b>Tampermonkey</b> (or Violentmonkey) in Chrome, Edge or Brave.</li>
+          <li>Click <a href="/sc-code-claimer.user.js" id="installLink" style="color:var(--acc)">sc-code-claimer.user.js</a> — Tampermonkey opens its install page.</li>
+          <li>Press <b>Install</b>.</li>
+          <li>Open <a href="https://stake.us" target="_blank" rel="noopener" style="color:var(--acc)">stake.us</a> and log in. The account links itself within seconds.</li>
+        </ol>
+        <p class="muted" style="margin:12px 0 0;font-size:11.5px">If the panel URL is not port 3080, set it in the relay box. The token captures itself from the tab's own requests; <b>grab</b> is the manual fallback.</p>
+      </div>
+    </div>
+  </section>
+
   <p class="foot">LEAKED.GG claimer · not affiliated with Stake · <a href="https://github.com/Traystrees50/CLAIMRR.GG" target="_blank" rel="noopener">source</a></p>
 </main>
 
@@ -274,6 +324,7 @@ async function loadAccounts() {
   $('sAccounts').textContent = rows.length;
   $('accStatLbl').textContent = rows.length === 1 ? 'account' : 'accounts';
   $('accEmpty').hidden = rows.length > 0;
+  window.__rows = rows;
   const key = localStorage.getItem('lk-token') || '';
   const linked = rows.length > 0;
   $('keyMask').textContent = linked ? (key ? key.slice(0, 6) + '••••••••' + key.slice(-4) : rows[0].id ? 'stored server-side' : 'none') : 'none linked';
@@ -285,7 +336,7 @@ async function loadAccounts() {
   $('autoHint').textContent = linked ? 'queues every enabled account' : 'needs a linked account';
   $('accRows').innerHTML = rows.map((a) => {
     const claimed = a.today?.claimed || 0;
-    return `<tr><td class="mono">${esc(a.label || a.platform)}</td><td class="muted mono">${esc(a.platform)}</td>
+    return `<tr><td class="mono">${esc(a.username || a.label || a.platform)}${a.vipLevel ? ` <span class="tag lock">vip ${esc(a.vipLevel)}</span>` : ''}</td><td class="muted mono">${esc(a.platform)}</td>
       <td class="val" style="${claimed ? '' : 'color:var(--dim)'}">${claimed}/10</td>
       <td><label class="sw"><input type="checkbox" data-auto="${a.id}" ${a.auto ? 'checked' : ''}><i></i></label></td>
       <td class="time">${a.lastSeen ? new Date(a.lastSeen).toLocaleTimeString() : '—'}</td>
@@ -366,16 +417,57 @@ $('minSave').onclick = () => send('PATCH', '/api/settings', { minValue: Number($
 });
 $('hideInvalid').onchange = (e) => { hideInvalid = e.target.checked; loadHistory(); };
 
+let configured = false;
+
+async function gate() {
+  const st = await fetch('/api/auth/status').then((r) => r.json()).catch(() => ({}));
+  configured = !!st.configured;
+  if (st.signedIn) { $('gate').classList.remove('on'); return true; }
+  $('gate').classList.add('on');
+  $('gateTitle').textContent = configured ? 'Sign in' : 'Set a username and pin';
+  $('gateSub').textContent = configured
+    ? 'Your accounts never leave this machine without these two fields.'
+    : 'First run: pick the credentials that unlock this panel from any device on your network.';
+  $('gGo').textContent = configured ? 'Sign in' : 'Create';
+  return false;
+}
+
+$('gGo').onclick = async () => {
+  const user = $('gUser').value.trim();
+  const pin = $('gPin').value.trim();
+  if (!user || pin.length < 4) return ($('gMsg').textContent = 'username and a 4+ digit pin');
+  const r = await fetch('/api/auth/' + (configured ? 'login' : 'setup'), {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user, pin }),
+  });
+  if (!r.ok) return ($('gMsg').textContent = (await r.json().catch(() => ({}))).error || 'failed');
+  $('gMsg').textContent = '';
+  $('gate').classList.remove('on');
+  tick();
+};
+
+$('gPin').onkeydown = (e) => { if (e.key === 'Enter') $('gGo').click(); };
+
+function renderProfile(rows) {
+  const a = rows.find((x) => x.username) || rows[0];
+  $('profCard').hidden = !a || !a.username;
+  if (!a || !a.username) return;
+  $('profName').textContent = a.username;
+  $('profAv').textContent = a.username.slice(0, 2).toUpperCase();
+  $('profLvl').textContent = a.vipLevel ?? '—';
+  $('profBal').textContent = a.balance != null ? Number(a.balance).toFixed(2) : '—';
+  $('profBar').style.width = Math.max(0, Math.min(100, Number(a.vipProgress) || 0)) + '%';
+}
+
 async function tick() {
   await loadHealth();
   await loadSettings();
   await loadAccounts();
+  renderProfile(window.__rows || []);
   await loadCodes();
   await loadHistory();
 }
 $('refresh').onclick = () => { tick(); $('refresh').textContent = 'Refreshed'; setTimeout(() => ($('refresh').textContent = 'Refresh'), 1200); };
-tick();
-setInterval(tick, 20000);
+gate().then((ok) => { if (ok) { tick(); setInterval(tick, 20000); } });
 </script>
 </body>
 </html>

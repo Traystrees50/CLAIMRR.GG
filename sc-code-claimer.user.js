@@ -29,6 +29,21 @@
       id code reward { amount currency }
     }
   }`;
+  const RELOAD_MUTATION = `mutation ClaimFaucet($currency: CurrencyEnum!, $turnstileToken: String!) {
+    claimReload: claimFaucet(currency: $currency, turnstileToken: $turnstileToken) {
+      reload: faucet { active value claimInterval lastClaim expireAt }
+    }
+  }`;
+  const DAILY_MUTATION = `mutation ClaimDailyBonus($turnstileToken: String!) {
+    claimDailyBonus(turnstileToken: $turnstileToken) { id amount currency }
+  }`;
+  const VAULT_MUTATION = `mutation CreateVaultDeposit($currency: CurrencyEnum!, $amount: Float!) {
+    createVaultDeposit(currency: $currency, amount: $amount) { id amount currency }
+  }`;
+  const META_QUERY = `query VipMeta {
+    user { id name balances { available { amount currency } } faucet { active value claimInterval lastClaim expireAt }
+           dailyBonus { active lastClaim } vip { level progress } }
+  }`;
   // Fallback schema used by the 8.x client.
   const CLAIM_MUTATION = `mutation ClaimBonusCode($code: String!, $currency: CurrencyEnum!, $turnstileToken: String) {
     claimBonusCode(code: $code, currency: $currency, turnstileToken: $turnstileToken) {
@@ -176,7 +191,7 @@
   }
 
   // ---- GraphQL through the page, so cookies + clearance + TLS fingerprint are the browser's own ----
-  async function gql(query, variables, operationName) {
+  async function gql(query, variables, operationName, opType = 'mutation') {
     const token = cfg.account || (await grabToken());
     const res = await fetch(location.origin + '/_api/graphql', {
       method: 'POST',
@@ -186,7 +201,7 @@
         'x-access-token': token,
         authorization: 'Bearer ' + token,
         'x-operation-name': operationName,
-        'x-operation-type': 'mutation',
+        'x-operation-type': opType,
         'x-stake-client-platform': 'web',
       },
       body: JSON.stringify({ operationName, query, variables }),
@@ -321,11 +336,78 @@
     if (btn) { btn.click(); log('form submitted'); }
   }
 
+  async function meta() {
+    try {
+      const r = await gql(META_QUERY, {}, 'VipMeta', 'query');
+      const u = r?.data?.user;
+      if (!u) return null;
+      const sc = (u.balances || []).map((b) => b.available).find((b) => b && /sweeps|sc/i.test(b.currency));
+      const m = {
+        token: cfg.account,
+        username: u.name || null,
+        vipLevel: u.vip?.level ?? null,
+        progress: u.vip?.progress ?? null,
+        balance: sc ? Number(sc.amount) : null,
+      };
+      await fetch(cfg.api + '/api/accounts/meta', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-sync-key': cfg.key }, body: JSON.stringify(m),
+      }).catch(() => {});
+      lastMeta = u;
+      return u;
+    } catch (e) { log('meta failed: ' + e.message); return null; }
+  }
+
+  let lastMeta = null;
+  let lastReloadAt = 0;
+  let lastDailyAt = 0;
+
+  async function actions() {
+    if (!cfg.account) return null;
+    const u = await meta();
+    if (!u) return null;
+    const flags = await fetch(cfg.api + '/api/actions?token=' + encodeURIComponent(cfg.account), { headers: { 'x-sync-key': cfg.key } })
+      .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!flags) return null;
+    const now = Date.now();
+    const cur = currencyMember();
+
+    if (flags.vipReload && u.faucet?.active && now - lastReloadAt > 60000) {
+      const next = u.faucet.lastClaim ? new Date(u.faucet.lastClaim).getTime() + (u.faucet.claimInterval || 600000) : 0;
+      if (now >= next) {
+        lastReloadAt = now;
+        const t = await turnstile();
+        const r = await gql(RELOAD_MUTATION, { currency: cur, turnstileToken: t }, 'ClaimFaucet');
+        log(r?.data?.claimReload ? 'reload claimed' : 'reload: ' + (r?.errors?.[0]?.message || 'error'));
+      }
+    }
+
+    if (flags.dailyBonus && u.dailyBonus?.active && now - lastDailyAt > 60000) {
+      const due = !u.dailyBonus.lastClaim || now - new Date(u.dailyBonus.lastClaim).getTime() > 23 * 3600e3;
+      if (due) {
+        lastDailyAt = now;
+        const t = await turnstile();
+        const r = await gql(DAILY_MUTATION, { turnstileToken: t }, 'ClaimDailyBonus');
+        log(r?.data?.claimDailyBonus ? 'daily bonus claimed' : 'daily: ' + (r?.errors?.[0]?.message || 'error'));
+      }
+    }
+
+    if (flags.autoVault) {
+      const sc = (u.balances || []).map((b) => b.available).find((b) => b && /sweeps|sc/i.test(b.currency));
+      const amt = sc ? Number(sc.amount) : 0;
+      if (amt > 0.01) {
+        const r = await gql(VAULT_MUTATION, { currency: cur, amount: amt }, 'CreateVaultDeposit');
+        log(r?.data?.createVaultDeposit ? `vaulted ${amt}` : 'vault: ' + (r?.errors?.[0]?.message || 'error'));
+      }
+    }
+    return u;
+  }
+
   async function pass(force) {
     if (!force && !cfg.enabled) return;
     if (!cfg.api) return log('set panel url first');
     try {
       await link();
+      await actions();
       const r = await fetch(cfg.api + '/api/codes/due?limit=2&token=' + encodeURIComponent(cfg.account), { headers: { 'x-sync-key': cfg.key } });
       if (r.status === 404) { linked = false; return log('account not linked — retrying'); }
       const { jobs } = await r.json();
