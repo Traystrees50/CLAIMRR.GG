@@ -24,7 +24,7 @@
   const PLATFORM = isUs ? 'stake.us' : 'stake.com';
   // Preferred: returns the issued reward, so success is provable from the payload.
   // `currency` is demanded by the resolver; "sweeps" is the .us member (seen in the live client).
-  const REDEEM_MUTATION = `mutation RedeemBonusCode($code: String!, $currency: CurrencyEnum!, $turnstileToken: String) {
+  const REDEEM_MUTATION = `mutation RedeemBonusCode($code: String!, $currency: CurrencyEnum!, $turnstileToken: String!) {
     redeemBonusCode(code: $code, currency: $currency, turnstileToken: $turnstileToken) {
       id code reward { amount currency }
     }
@@ -46,7 +46,7 @@
   }`;
   const VIP_QUERY = `query VipMeta { user { id vip { level progress } } }`;
   // Fallback schema used by the 8.x client.
-  const CLAIM_MUTATION = `mutation ClaimBonusCode($code: String!, $currency: CurrencyEnum!, $turnstileToken: String) {
+  const CLAIM_MUTATION = `mutation ClaimBonusCode($code: String!, $currency: CurrencyEnum!, $turnstileToken: String!) {
     claimBonusCode(code: $code, currency: $currency, turnstileToken: $turnstileToken) {
       id code reward { amount currency }
     }
@@ -188,9 +188,13 @@
       return t;
     }
     await tsScript();
-    const token = await mint();
-    top_up();
-    return token;
+    for (let i = 1; i <= 3; i++) {
+      const token = await Promise.race([mint(), new Promise((ok) => setTimeout(() => ok(''), 20000))]);
+      if (token) { top_up(); return token; }
+      log(`turnstile attempt ${i}/3 empty`);
+      await new Promise((ok) => setTimeout(ok, 1200));
+    }
+    return '';
   }
 
   // ---- GraphQL through the page, so cookies + clearance + TLS fingerprint are the browser's own ----
@@ -297,7 +301,7 @@
     TRIED.set(job.code, Date.now());
     log(`turnstile → ${job.code}`);
     const t = await turnstile();
-    if (!t) log('no turnstile token, sending anyway');
+    if (!t) { log(`no token for ${job.code}, parking`); return report(job.id, 'retry', 'no turnstile token'); }
     log(`claim ${job.code}`);
     let body;
     try {
