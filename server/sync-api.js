@@ -5,6 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getAllCooldowns, upsertCooldown, insertLog, claimedToday, dueClaims, setClaimResult, recentClaims, claimStats } from '../db/database.js';
 import { startDiscovery, discoveryStats, queueForAccount, MAX_CLAIMS_PER_DAY } from '../lib/discovery.js';
+import crypto from 'node:crypto';
+import cookieParser from 'cookie-parser';
+import { getSettings, setSettings, newSession, hasSession, dropSession, saveMeta, upsertAccount, listAccounts, accountByToken, setAccount, removeAccount, setAccountState, todayFor } from '../db/database.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3080);
@@ -13,6 +16,62 @@ const DISCORD_WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL || '';
 
 app.use(cors());
 app.use(express.json());
+app.use(cookieParser());
+
+const sha = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
+const COOKIE = 'lk_sess';
+
+function authState() {
+  const s = getSettings();
+  return { configured: !!(s.user && s.pinHash), user: s.user || null };
+}
+
+app.get('/api/auth/status', (req, res) => {
+  const st = authState();
+  const ip = (req.ip || '').replace('::ffff:', '');
+  const local = ip === '127.0.0.1' || ip === '::1';
+  const ok = st.configured && (hasSession(req.cookies[COOKIE]) || local);
+  res.json({ ...st, signedIn: ok, user: ok ? st.user : null });
+});
+
+app.post('/api/auth/setup', (req, res) => {
+  const st = authState();
+  const { user, pin } = req.body || {};
+  if (st.configured) return res.status(409).json({ error: 'already configured' });
+  if (!user || !pin || String(pin).length < 4) return res.status(400).json({ error: 'user and 4+ digit pin required' });
+  setSettings({ user: String(user).trim(), pinHash: sha(pin) });
+  const id = crypto.randomBytes(24).toString('hex');
+  newSession(id);
+  res.cookie(COOKIE, id, { httpOnly: true, sameSite: 'lax', maxAge: 30 * 864e5 });
+  res.json({ ok: true, user: String(user).trim() });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const st = authState();
+  if (!st.configured) return res.status(409).json({ error: 'not configured' });
+  const { user, pin } = req.body || {};
+  if (String(user || '').trim().toLowerCase() !== String(st.user).toLowerCase() || sha(pin) !== getSettings().pinHash) {
+    return res.status(401).json({ error: 'wrong user or pin' });
+  }
+  const id = crypto.randomBytes(24).toString('hex');
+  newSession(id);
+  res.cookie(COOKIE, id, { httpOnly: true, sameSite: 'lax', maxAge: 30 * 864e5 });
+  res.json({ ok: true, user: st.user });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const id = req.cookies[COOKIE];
+  if (id) dropSession(id);
+  res.clearCookie(COOKIE);
+  res.json({ ok: true });
+});
+
+app.post('/api/auth/pin', (req, res) => {
+  const { pin } = req.body || {};
+  if (!pin || String(pin).length < 4) return res.status(400).json({ error: '4+ digits' });
+  setSettings({ pinHash: sha(pin) });
+  res.json({ ok: true });
+});
 
 // dashboard is static and lives beside the server
 const DASH_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dashboard');
@@ -21,6 +80,9 @@ app.get('/', (_req, res) => res.sendFile(path.join(DASH_DIR, 'index.html')));
 
 function requireSyncKey(req, res, next) {
   if (!SYNC_API_KEY) return next();
+  // the panel is local by definition; a key only matters once the port is exposed
+  const ip = (req.ip || '').replace('::ffff:', '');
+  if (ip === '127.0.0.1' || ip === '::1') return next();
   const provided = req.header('X-Sync-Key');
   if (provided !== SYNC_API_KEY) {
     return res.status(401).json({ error: 'Invalid or missing X-Sync-Key header' });
@@ -40,6 +102,89 @@ async function postWebhook(title, description, color = 0x10b981) {
 }
 
 // ---- bonus code lane ----
+// panel auth: localhost is trusted, remote callers need a session
+app.use('/api', (req, res, next) => {
+  const st = authState();
+  if (!st.configured) return next();
+  const ip = (req.ip || '').replace('::ffff:', '');
+  if (ip === '127.0.0.1' || ip === '::1') return next();
+  if (hasSession(req.cookies[COOKIE])) return next();
+  if (req.header('x-sync-key') && req.header('x-sync-key') === SYNC_API_KEY) return next();
+  res.status(401).json({ error: 'sign in required' });
+});
+
+// ---- accounts: the relay links itself by posting its token once ----
+app.post('/api/accounts/connect', requireSyncKey, (req, res) => {
+  const { platform = 'stake.us', label = null, token } = req.body || {};
+  if (!token) return res.status(400).json({ error: 'token required' });
+  const row = upsertAccount(platform, label, token);
+  res.json({ id: row.id, platform: row.platform, label: row.label, enabled: !!row.enabled, auto: !!row.auto, minValue: row.min_value });
+});
+
+app.get('/api/accounts', requireSyncKey, (_req, res) => {
+  res.json({
+    accounts: listAccounts().map((a) => ({
+      id: a.id, platform: a.platform, label: a.label, enabled: !!a.enabled, auto: !!a.auto,
+      minValue: a.min_value, state: a.state, detail: a.detail, lastSeen: a.last_seen,
+      username: a.username, vipLevel: a.vip_level, vipProgress: a.vip_progress, balance: a.balance,
+      meta: a.meta ? JSON.parse(a.meta) : null,
+      today: todayFor(a.token),
+    })),
+  });
+});
+
+app.patch('/api/accounts/:id', requireSyncKey, (req, res) => {
+  const a = listAccounts().find((x) => String(x.id) === req.params.id);
+  if (!a) return res.status(404).json({ error: 'no such account' });
+  const { enabled, auto, minValue } = req.body || {};
+  setAccount(a.id, enabled ?? !!a.enabled, auto ?? !!a.auto, minValue ?? a.min_value);
+  res.json({ ok: true });
+});
+
+app.delete('/api/accounts/:id', requireSyncKey, (req, res) => {
+  removeAccount(Number(req.params.id));
+  res.json({ ok: true });
+});
+
+app.get('/api/settings', requireSyncKey, (_req, res) => {
+  res.json(Object.assign({ vipReload: true, dailyBonus: true, autoVault: false, minValue: 0 }, getSettings()));
+});
+
+app.patch('/api/settings', requireSyncKey, (req, res) => {
+  const allowed = ['vipReload', 'dailyBonus', 'autoVault', 'minValue'];
+  const patch = {};
+  for (const k of allowed) if (k in (req.body || {})) patch[k] = req.body[k];
+  setSettings(patch);
+  res.json({ ok: true });
+});
+
+app.post('/api/accounts/state', requireSyncKey, (req, res) => {
+  const { token, state, detail } = req.body || {};
+  if (!token || !state) return res.status(400).json({ error: 'token and state required' });
+  const acc = accountByToken(String(token));
+  if (!acc) return res.status(404).json({ error: 'unknown account' });
+  setAccountState(acc.id, state, detail);
+  res.json({ ok: true });
+});
+
+app.post('/api/accounts/meta', requireSyncKey, (req, res) => {
+  const { token, username, vipLevel, progress, balance, detail } = req.body || {};
+  if (!token) return res.status(400).json({ error: 'token required' });
+  saveMeta(String(token), { username, vipLevel, progress, balance, detail: detail && typeof detail === 'object' ? detail : {} });
+  res.json({ ok: true });
+});
+
+app.get('/api/actions', requireSyncKey, (req, res) => {
+  const st = getSettings();
+  const on = (k, dflt) => (st[k] === undefined ? dflt : st[k] === 'true' || st[k] === true);
+  res.json({ vipReload: on('vipReload', true), dailyBonus: on('dailyBonus', true), autoVault: on('autoVault', false) });
+});
+
+// give the userscript a clean install URL
+app.get('/sc-code-claimer.user.js', (_req, res) => {
+  res.type('text/javascript').sendFile(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../sc-code-claimer.user.js'));
+});
+
 app.get('/api/codes/status', (_req, res) => {
   res.json({ discovery: discoveryStats(), claims: claimStats(), cap: MAX_CLAIMS_PER_DAY });
 });
@@ -52,7 +197,14 @@ app.post('/api/codes/queue', requireSyncKey, (req, res) => {
 });
 
 app.get('/api/codes/due', requireSyncKey, (req, res) => {
-  res.json({ jobs: dueClaims(Number(req.query.limit) || 5) });
+  const token = req.query.token;
+  if (token) {
+    const acc = accountByToken(String(token));
+    if (!acc) return res.status(404).json({ error: 'account not linked', jobs: [] });
+    if (!acc.enabled) return res.json({ jobs: [], disabled: true });
+    setAccountState(acc.id, 'linked', null);
+  }
+  res.json({ jobs: dueClaims(Number(req.query.limit) || 2, token ? String(token) : null) });
 });
 
 app.post('/api/codes/result', requireSyncKey, (req, res) => {
@@ -98,6 +250,7 @@ app.post('/api/sync-claim', requireSyncKey, async (req, res) => {
   res.json({ ok: true, cooldowns: getAllCooldowns() });
 });
 
+// queue is capped per account inside queueForAccount; auto top-up runs on a timer
 startDiscovery(Number(process.env.DISCOVERY_SEC || 60) * 1000);
 
 app.listen(PORT, () => {

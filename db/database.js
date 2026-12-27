@@ -102,6 +102,11 @@ export function getAuthToken(siteKey) {
 
 
 db.exec(`
+  CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
   CREATE TABLE IF NOT EXISTS codes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     platform TEXT NOT NULL,
@@ -128,6 +133,25 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT,
     UNIQUE(account, code_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    platform TEXT NOT NULL,
+    label TEXT,
+    token TEXT NOT NULL UNIQUE,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    auto INTEGER NOT NULL DEFAULT 1,
+    min_value REAL NOT NULL DEFAULT 0,
+    username TEXT,
+    vip_level TEXT,
+    vip_progress REAL,
+    balance REAL,
+    meta TEXT,
+    state TEXT NOT NULL DEFAULT 'linked',
+    detail TEXT,
+    last_seen TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 
   CREATE TABLE IF NOT EXISTS settings (
@@ -160,8 +184,8 @@ const stmtQueue = db.prepare(`
   ON CONFLICT(account, code_id) DO UPDATE SET state = 'queued', updated_at = CURRENT_TIMESTAMP
 `);
 const stmtDue = db.prepare(`
-  SELECT cc.id, cc.attempts, c.code, c.platform, c.value FROM code_claims cc JOIN codes c ON c.id = cc.code_id
-  WHERE cc.state = 'queued' ORDER BY c.value DESC LIMIT ?
+  SELECT cc.id, cc.attempts, c.code, c.platform, c.value, cc.account FROM code_claims cc JOIN codes c ON c.id = cc.code_id
+  WHERE cc.state = 'queued' AND (? IS NULL OR cc.account = ?) ORDER BY c.value DESC LIMIT ?
 `);
 const stmtResult = db.prepare(`
   UPDATE code_claims SET state = ?, detail = ?, attempts = attempts + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?
@@ -171,10 +195,47 @@ const stmtExpireStale = db.prepare(`
     AND (last_seen IS NULL OR last_seen < datetime('now', '-12 minutes'))
 `);
 const stmtRecent = db.prepare(`
-  SELECT c.code, c.platform, c.value, cc.state, cc.detail, cc.created_at FROM code_claims cc
-  JOIN codes c ON c.id = cc.code_id ORDER BY cc.id DESC LIMIT ?
+  SELECT c.code, c.platform, c.value, cc.state, cc.detail, cc.created_at,
+         (SELECT COALESCE(label, substr(token,1,8)||'…') FROM accounts a WHERE a.token = cc.account) AS who
+  FROM code_claims cc JOIN codes c ON c.id = cc.code_id ORDER BY cc.id DESC LIMIT ?
 `);
 const stmtStat = db.prepare(`SELECT state, COUNT(*) n FROM code_claims GROUP BY state`);
+
+const stmtAccountUpsert = db.prepare(`
+  INSERT INTO accounts (platform, label, token, last_seen)
+  VALUES (@platform, @label, @token, CURRENT_TIMESTAMP)
+  ON CONFLICT(token) DO UPDATE SET platform = excluded.platform,
+    label = COALESCE(excluded.label, accounts.label), last_seen = CURRENT_TIMESTAMP, state = 'linked'
+`);
+const stmtAccounts = db.prepare(`SELECT * FROM accounts ORDER BY id`);
+const stmtAccountByToken = db.prepare(`SELECT * FROM accounts WHERE token = ?`);
+const stmtAccountSet = db.prepare(`UPDATE accounts SET enabled = ?, auto = ?, min_value = ? WHERE id = ?`);
+const stmtAccountDel = db.prepare(`DELETE FROM accounts WHERE id = ?`);
+const stmtAccountState = db.prepare(`UPDATE accounts SET state = ?, detail = ?, last_seen = CURRENT_TIMESTAMP WHERE id = ?`);
+const stmtSettingGet = db.prepare(`SELECT k, v FROM settings`);
+const stmtSettingSet = db.prepare(`INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`);
+const stmtClaimsFor = db.prepare(`SELECT state, COUNT(*) n FROM code_claims WHERE account = ? AND date(created_at) = date('now') GROUP BY state`);
+
+const stmtSessionNew = db.prepare(`INSERT INTO sessions (id) VALUES (?)`);
+const stmtSessionGet = db.prepare(`SELECT id FROM sessions WHERE id = ?`);
+const stmtSessionDrop = db.prepare(`DELETE FROM sessions WHERE id = ?`);
+const stmtMeta = db.prepare(`UPDATE accounts SET username = ?, vip_level = ?, vip_progress = ?, balance = ?, meta = ?, last_seen = CURRENT_TIMESTAMP, state = 'live' WHERE token = ?`);
+
+export function newSession(id) { stmtSessionNew.run(id); }
+export function hasSession(id) { return !!stmtSessionGet.get(id); }
+export function dropSession(id) { stmtSessionDrop.run(id); }
+export function saveMeta(token, m) { stmtMeta.run(m.username || null, m.vipLevel != null ? String(m.vipLevel) : null, m.progress ?? null, m.balance ?? null, JSON.stringify(m.detail || {}), token); }
+
+export function getSettings() { return Object.fromEntries(stmtSettingGet.all().map(r => [r.k, r.v])); }
+export function setSettings(obj) { for (const [k, v] of Object.entries(obj)) stmtSettingSet.run(k, String(v)); }
+
+export function upsertAccount(platform, label, token) { stmtAccountUpsert.run({ platform, label: label || null, token }); return stmtAccountByToken.get(token); }
+export function listAccounts() { return stmtAccounts.all(); }
+export function accountByToken(token) { return stmtAccountByToken.get(token) || null; }
+export function setAccount(id, enabled, auto, minValue) { stmtAccountSet.run(enabled ? 1 : 0, auto ? 1 : 0, Number(minValue) || 0, id); }
+export function removeAccount(id) { stmtAccountDel.run(id); }
+export function setAccountState(id, state, detail) { stmtAccountState.run(state, detail || null, id); }
+export function todayFor(account) { return Object.fromEntries(stmtClaimsFor.all(account).map(r => [r.state, r.n])); }
 
 export function upsertCode(r) {
   stmtUpsertCode.run({ platform: r.platform, code: r.code, value: r.value ?? null, wager: r.wager ?? null, tag: r.tag ?? null, source: r.source ?? 'stakestats', state: r.state || 'available', dropped_at: r.dropped_at ?? null });
@@ -182,7 +243,7 @@ export function upsertCode(r) {
 export function availableCodes(platform, account, limit = 25) { return stmtAvailable.all(platform, account, limit); }
 export function claimedToday(account) { return stmtClaimedToday.get(account).n; }
 export function queueClaim(account, platform, codeId) { stmtQueue.run(account, platform, codeId); }
-export function dueClaims(limit = 5) { return stmtDue.all(limit); }
+export function dueClaims(limit = 5, account = null) { return stmtDue.all(account, account, limit); }
 export function setClaimResult(id, state, detail) { stmtResult.run(state, detail || null, id); }
 export function expireStaleCodes() { return stmtExpireStale.run().changes; }
 export function recentClaims(limit = 40) { return stmtRecent.all(limit); }

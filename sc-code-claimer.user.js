@@ -23,18 +23,37 @@
   const isUs = host === 'stake.us';
   const PLATFORM = isUs ? 'stake.us' : 'stake.com';
   // Preferred: returns the issued reward, so success is provable from the payload.
-  const REDEEM_MUTATION = `mutation RedeemBonusCode($code: String!, $turnstileToken: String) {
-    redeemBonusCode(code: $code, turnstileToken: $turnstileToken) {
+  // `currency` is demanded by the resolver; "sweeps" is the .us member (seen in the live client).
+  const REDEEM_MUTATION = `mutation RedeemBonusCode($code: String!, $currency: CurrencyEnum!, $turnstileToken: String!) {
+    redeemBonusCode(code: $code, currency: $currency, turnstileToken: $turnstileToken) {
       id code reward { amount currency }
     }
   }`;
+  const RELOAD_MUTATION = `mutation ClaimFaucet($currency: CurrencyEnum!, $turnstileToken: String!) {
+    claimReload: claimFaucet(currency: $currency, turnstileToken: $turnstileToken) {
+      reload: faucet { active value claimInterval lastClaim expireAt }
+    }
+  }`;
+  const DAILY_MUTATION = `mutation ClaimDailyBonus($turnstileToken: String!) {
+    claimDailyBonus(turnstileToken: $turnstileToken) { id amount currency }
+  }`;
+  const VAULT_MUTATION = `mutation CreateVaultDeposit($currency: CurrencyEnum!, $amount: Float!) {
+    createVaultDeposit(currency: $currency, amount: $amount) { id amount currency }
+  }`;
+  const META_QUERY = `query VipMeta {
+    user { id name balances { available { amount currency } } faucet { active value claimInterval lastClaim expireAt }
+           dailyBonus { active lastClaim } }
+  }`;
+  const VIP_QUERY = `query VipMeta { user { id vip { level progress } } }`;
   // Fallback schema used by the 8.x client.
-  const CLAIM_MUTATION = `mutation ClaimBonusCode($code: String!, $turnstileToken: String) {
-    claimBonusCode(code: $code, turnstileToken: $turnstileToken) { id }
+  const CLAIM_MUTATION = `mutation ClaimBonusCode($code: String!, $currency: CurrencyEnum!, $turnstileToken: String!) {
+    claimBonusCode(code: $code, currency: $currency, turnstileToken: $turnstileToken) {
+      id code reward { amount currency }
+    }
   }`;
   const TRIED = new Map(); // code -> ts, 20 min park
 
-  const cfg = Object.assign({ api: 'http://localhost:3080', key: '', account: '', minValue: 0, enabled: false }, GM_getValue(K, {}));
+  const cfg = Object.assign({ api: 'http://localhost:3080', key: '', account: '', label: '', minValue: 0, enabled: true }, GM_getValue(K, {}));
   const save = () => GM_setValue(K, cfg);
 
   function ui() {
@@ -94,7 +113,7 @@
         else if (h && typeof h === 'object') t = h['x-access-token'] || h.Authorization || h.authorization || '';
         const clean = String(t || '').replace(/^Bearer\s+/i, '').trim();
         if (clean.length > 20 && clean !== cfg.account) {
-          cfg.account = clean; save();
+          cfg.account = clean; save(); linked = false;
           const box = document.getElementById('smkz-tok');
           if (box) box.value = clean;
           log('token captured from page');
@@ -106,6 +125,8 @@
   }
 
   async function grabToken() {
+    const cookie = (document.cookie.match(/(?:^|; )session=([^;]*)/) || [])[1];
+    if (cookie && cookie.length > 15) return decodeURIComponent(cookie);
     const fromStorage = ['token', 'session', 'x-access-token'].map((k) => localStorage.getItem(k)).find((v) => v && v.length > 20);
     if (fromStorage) return fromStorage.replace(/^"|"$/g, '');
     return '';
@@ -167,13 +188,17 @@
       return t;
     }
     await tsScript();
-    const token = await mint();
-    top_up();
-    return token;
+    for (let i = 1; i <= 3; i++) {
+      const token = await Promise.race([mint(), new Promise((ok) => setTimeout(() => ok(''), 20000))]);
+      if (token) { top_up(); return token; }
+      log(`turnstile attempt ${i}/3 empty`);
+      await new Promise((ok) => setTimeout(ok, 1200));
+    }
+    return '';
   }
 
   // ---- GraphQL through the page, so cookies + clearance + TLS fingerprint are the browser's own ----
-  async function gql(query, variables, operationName) {
+  async function gql(query, variables, operationName, opType = 'mutation') {
     const token = cfg.account || (await grabToken());
     const res = await fetch(location.origin + '/_api/graphql', {
       method: 'POST',
@@ -183,7 +208,7 @@
         'x-access-token': token,
         authorization: 'Bearer ' + token,
         'x-operation-name': operationName,
-        'x-operation-type': 'mutation',
+        'x-operation-type': opType,
         'x-stake-client-platform': 'web',
       },
       body: JSON.stringify({ operationName, query, variables }),
@@ -191,8 +216,35 @@
     return res.json().catch(() => ({ errors: [{ message: 'http ' + res.status }] }));
   }
 
+  // Walks enum candidates until one is accepted, remembering the winner.
+  async function withCurrency(query, opName, code, token) {
+    const cands = isUs ? [currencyMember(), 'sweeps', 'sc', 'sweepstakes'] : [currencyMember()];
+    let out = null;
+    for (const cur of [...new Set(cands)]) {
+      out = await gql(query, { code, currency: cur, turnstileToken: token || null }, opName);
+      if (!out?.errors?.length) { cfg.currency = cur; save(); return out; }
+      const msg = out.errors[0]?.message || '';
+      if (!/currency is required|invalidEnum|currency/i.test(msg)) return out;
+      log(`currency "${cur}" rejected`);
+    }
+    return out;
+  }
+
+  // The enum member differs per brand; sweeps is correct for .us, fiat codes for .com.
+  function scBalance(u) {
+    const b = (u?.balances || []).map((x) => x.available).find((x) => x && /sweeps|sc/i.test(x.currency));
+    return b ? Number(b.amount) : 0;
+  }
+
+  function currencyMember() {
+    if (isUs) return cfg.currency || 'sweeps';
+    return cfg.currency || 'usdc';
+  }
+
   function classify(err) {
     const t = String(err || '').toLowerCase();
+    if (/currency is required|invalidenum/.test(t)) return 'failed';
+    if (/not played enough|wager requirement|wager|vip/.test(t)) return 'ineligible';
     if (/already|redeemed/.test(t)) return 'already';
     if (/fully claimed|exhausted|limit reached/.test(t)) return 'gone';
     if (/expired|inactive|no longer/.test(t)) return 'gone';
@@ -200,6 +252,33 @@
     if (/wager|not played enough|requirement|vip|level/.test(t)) return 'ineligible';
     if (/request limit|rate/.test(t)) return 'retry';
     return 'failed';
+  }
+
+  function humanise(msg) {
+    const t = String(msg || '').toLowerCase();
+    if (/currency is required|invalidenum/.test(t)) return 'wrong currency enum — needs the live member';
+    if (/already (claimed|redeemed)/.test(t)) return 'already redeemed';
+    if (/fully claimed|exhausted|limit reached/.test(t)) return 'fully claimed';
+    if (/expired|inactive|no longer/.test(t)) return 'expired';
+    if (/not found|invalid|does not exist/.test(t)) return 'invalid code';
+    if (/not played enough|wager/.test(t)) return 'wager requirement not met';
+    if (/vip|level/.test(t)) return 'VIP tier too low';
+    if (/request limit|rate/.test(t)) return 'rate limited';
+    return msg;
+  }
+
+  let linked = false;
+  async function link() {
+    if (linked || !cfg.account) return;
+    try {
+      const r = await fetch(cfg.api + '/api/accounts/connect', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-sync-key': cfg.key },
+        body: JSON.stringify({ platform: PLATFORM, token: cfg.account, label: cfg.label || '' }),
+      });
+      if (r.ok) { linked = true; log('account linked to panel'); }
+      else log('link rejected: ' + r.status);
+    } catch (e) { log('link failed: ' + e.message); }
   }
 
   async function report(id, state, detail) {
@@ -214,14 +293,19 @@
   }
 
   async function claim(job) {
+    if (!cfg.account) {
+      const t = await grabToken();
+      if (!t) { log('no account token yet — waiting'); return report(job.id, 'retry', 'no token'); }
+      cfg.account = t; save();
+    }
     TRIED.set(job.code, Date.now());
     log(`turnstile → ${job.code}`);
     const t = await turnstile();
-    if (!t) log('no turnstile token, sending anyway');
+    if (!t) { log(`no token for ${job.code}, parking`); return report(job.id, 'retry', 'no turnstile token'); }
     log(`claim ${job.code}`);
     let body;
     try {
-      body = await gql(REDEEM_MUTATION, { code: job.code, turnstileToken: t || null }, 'RedeemBonusCode');
+      body = await withCurrency(REDEEM_MUTATION, 'RedeemBonusCode', job.code, t);
     } catch (e) {
       return report(job.id, 'retry', 'network: ' + e.message);
     }
@@ -232,18 +316,33 @@
       return report(job.id, 'claimed', 'reward ' + amt);
     }
     // Schemaless answer for redeemBonusCode: try the older claimBonusCode shape once.
-    if (body?.errors?.length && /unknown|not exist|cannot query|field/i.test(body.errors[0].message || '')) {
+    if (body?.errors?.length && /unknown|not exist|cannot query|field|currency is required/i.test(body.errors[0].message || '')) {
       try {
-        const alt = await gql(CLAIM_MUTATION, { code: job.code, turnstileToken: t || null }, 'ClaimBonusCode');
-        if (alt?.data?.claimBonusCode) {
-          log(`✔ ${job.code} claimed (claimBonusCode)`);
-          return report(job.id, 'claimed', 'id ' + (alt.data.claimBonusCode.id || ''));
+        const alt = await withCurrency(CLAIM_MUTATION, 'ClaimBonusCode', job.code, t);
+        const got = alt?.data?.claimBonusCode;
+        if (got) {
+          const rw = got.reward ? ` +${got.reward.amount} ${String(got.reward.currency || '').toUpperCase()}` : '';
+          log(`✔ ${job.code} claimed via claimBonusCode${rw}`);
+          return report(job.id, 'claimed', 'claimBonusCode' + rw);
         }
-        body = alt;
+        if (alt?.errors?.length) body = alt;
       } catch (e) { log('fallback mutation failed: ' + e.message); }
     }
-    const err = body?.errors?.[0]?.message || JSON.stringify(body).slice(0, 120);
-    const state = classify(err);
+    if (body?.errors?.[0] && /unauth|unauthorised|unauthorized|invalid token|not logged in|expired/i.test(body.errors[0].message || '')) {
+      await gql(META_QUERY, {}, 'VipMeta', 'query').then(async (r) => {
+        if (!r?.data?.user) {
+          linked = false;
+          await fetch(cfg.api + '/api/accounts/state', {
+            method: 'POST', headers: { 'content-type': 'application/json', 'x-sync-key': cfg.key },
+            body: JSON.stringify({ token: cfg.account, state: 'expired', detail: 'session expired, reload the tab logged in' }),
+          }).catch(() => {});
+          log('session looks dead — reload the tab while logged in');
+        }
+      });
+    }
+    const raw = body?.errors?.[0]?.message || JSON.stringify(body).slice(0, 120);
+    const err = humanise(raw);
+    const state = classify(raw);
     log(`✖ ${job.code}: ${state} — ${err.slice(0, 60)}`);
     if (state === 'failed' || state === 'retry') await formFallback(job.code);
     return report(job.id, state, err.slice(0, 160));
@@ -261,11 +360,104 @@
     if (btn) { btn.click(); log('form submitted'); }
   }
 
+  async function meta() {
+    try {
+      const r = await gql(META_QUERY, {}, 'VipMeta', 'query');
+      const u = r?.data?.user;
+      if (!u) return null;
+      const vip = await gql(VIP_QUERY, {}, 'VipMeta', 'query').then((x) => x?.data?.user?.vip || null).catch(() => null);
+      u.vip = vip;
+      const sc = (u.balances || []).map((b) => b.available).find((b) => b && /sweeps|sc/i.test(b.currency));
+      const f = u.faucet || {};
+      const nextAt = f.lastClaim && f.claimInterval
+        ? new Date(new Date(f.lastClaim).getTime() + (f.claimInterval < 100000 ? f.claimInterval * 1000 : f.claimInterval)).toISOString()
+        : null;
+      const m = {
+        token: cfg.account,
+        username: u.name || null,
+        vipLevel: u.vip?.level ?? null,
+        progress: u.vip?.progress ?? null,
+        balance: sc ? Number(sc.amount) : null,
+        detail: {
+          faucetActive: typeof f.active === 'boolean' ? f.active : null,
+          faucetValue: f.value ?? null,
+          faucetInterval: f.claimInterval ?? null,
+          faucetLastClaim: f.lastClaim ?? null,
+          faucetExpires: f.expireAt ?? null,
+          faucetNextAt: nextAt,
+          dailyActive: typeof u.dailyBonus?.active === 'boolean' ? u.dailyBonus.active : null,
+          dailyLastClaim: u.dailyBonus?.lastClaim ?? null,
+          scBalance: sc ? Number(sc.amount) : null,
+          currencies: (u.balances || []).map((b) => b.available).filter(Boolean).map((b) => b.currency),
+          checkedAt: new Date().toISOString(),
+        },
+      };
+      await fetch(cfg.api + '/api/accounts/meta', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-sync-key': cfg.key }, body: JSON.stringify(m),
+      }).catch(() => {});
+      lastMeta = u;
+      return u;
+    } catch (e) { log('meta failed: ' + e.message); return null; }
+  }
+
+  let lastMeta = null;
+  let lastReloadAt = 0;
+  let lastDailyAt = 0;
+
+  async function actions() {
+    if (!cfg.account) return null;
+    const u = await meta();
+    if (!u) return null;
+    const flags = await fetch(cfg.api + '/api/actions?token=' + encodeURIComponent(cfg.account), { headers: { 'x-sync-key': cfg.key } })
+      .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!flags) return null;
+    const now = Date.now();
+    const cur = currencyMember();
+
+    if (flags.vipReload && u.faucet?.active && now - lastReloadAt > 60000) {
+      const next = u.faucet.lastClaim ? new Date(u.faucet.lastClaim).getTime() + (u.faucet.claimInterval || 600000) : 0;
+      if (now >= next) {
+        lastReloadAt = now;
+        const before = scBalance(u);
+        const t = await turnstile();
+        const r = await gql(RELOAD_MUTATION, { currency: cur, turnstileToken: t }, 'ClaimFaucet');
+        if (r?.data?.claimReload) {
+          log('reload claimed');
+          const afterUser = r.data.claimReload.reload?.user;
+          const delta = afterUser ? Number((scBalance(afterUser) - before).toFixed(8)) : 0;
+          if (flags.autoVault && delta > 0) {
+            const v = await gql(VAULT_MUTATION, { currency: cur, amount: delta }, 'CreateVaultDeposit');
+            log(v?.data?.createVaultDeposit ? `vaulted ${delta}` : 'vault: ' + (v?.errors?.[0]?.message || 'error'));
+            return afterUser || u;
+          }
+        } else {
+          log('reload: ' + (r?.errors?.[0]?.message || 'error'));
+        }
+      }
+    }
+
+    if (flags.dailyBonus && u.dailyBonus?.active && now - lastDailyAt > 60000) {
+      const due = !u.dailyBonus.lastClaim || now - new Date(u.dailyBonus.lastClaim).getTime() > 23 * 3600e3;
+      if (due) {
+        lastDailyAt = now;
+        const t = await turnstile();
+        const r = await gql(DAILY_MUTATION, { turnstileToken: t }, 'ClaimDailyBonus');
+        log(r?.data?.claimDailyBonus ? 'daily bonus claimed' : 'daily: ' + (r?.errors?.[0]?.message || 'error'));
+      }
+    }
+
+
+    return u;
+  }
+
   async function pass(force) {
     if (!force && !cfg.enabled) return;
     if (!cfg.api) return log('set panel url first');
     try {
-      const r = await fetch(cfg.api + '/api/codes/due?limit=2', { headers: { 'x-sync-key': cfg.key } });
+      await link();
+      await actions();
+      const r = await fetch(cfg.api + '/api/codes/due?limit=2&token=' + encodeURIComponent(cfg.account), { headers: { 'x-sync-key': cfg.key } });
+      if (r.status === 404) { linked = false; return log('account not linked — retrying'); }
       const { jobs } = await r.json();
       const fresh = (jobs || []).filter((j) => {
         const t = TRIED.get(j.code);
@@ -284,7 +476,7 @@
     tsScript().then(top_up);
     setInterval(top_up, 30000);
     pass(false);
-    setInterval(() => pass(false), 75000 + Math.random() * 25000);
+    setInterval(() => pass(false), 8000 + Math.random() * 4000);
   };
   if (document.readyState === 'complete') boot(); else window.addEventListener('load', boot);
 })();
