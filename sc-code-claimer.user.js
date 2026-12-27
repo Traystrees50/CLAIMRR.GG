@@ -328,6 +328,18 @@
         if (alt?.errors?.length) body = alt;
       } catch (e) { log('fallback mutation failed: ' + e.message); }
     }
+    if (body?.errors?.[0] && /unauth|unauthorised|unauthorized|invalid token|not logged in|expired/i.test(body.errors[0].message || '')) {
+      await gql(META_QUERY, {}, 'VipMeta', 'query').then(async (r) => {
+        if (!r?.data?.user) {
+          linked = false;
+          await fetch(cfg.api + '/api/accounts/state', {
+            method: 'POST', headers: { 'content-type': 'application/json', 'x-sync-key': cfg.key },
+            body: JSON.stringify({ token: cfg.account, state: 'expired', detail: 'session expired, reload the tab logged in' }),
+          }).catch(() => {});
+          log('session looks dead — reload the tab while logged in');
+        }
+      });
+    }
     const raw = body?.errors?.[0]?.message || JSON.stringify(body).slice(0, 120);
     const err = humanise(raw);
     const state = classify(raw);
@@ -356,12 +368,29 @@
       const vip = await gql(VIP_QUERY, {}, 'VipMeta', 'query').then((x) => x?.data?.user?.vip || null).catch(() => null);
       u.vip = vip;
       const sc = (u.balances || []).map((b) => b.available).find((b) => b && /sweeps|sc/i.test(b.currency));
+      const f = u.faucet || {};
+      const nextAt = f.lastClaim && f.claimInterval
+        ? new Date(new Date(f.lastClaim).getTime() + (f.claimInterval < 100000 ? f.claimInterval * 1000 : f.claimInterval)).toISOString()
+        : null;
       const m = {
         token: cfg.account,
         username: u.name || null,
         vipLevel: u.vip?.level ?? null,
         progress: u.vip?.progress ?? null,
         balance: sc ? Number(sc.amount) : null,
+        detail: {
+          faucetActive: typeof f.active === 'boolean' ? f.active : null,
+          faucetValue: f.value ?? null,
+          faucetInterval: f.claimInterval ?? null,
+          faucetLastClaim: f.lastClaim ?? null,
+          faucetExpires: f.expireAt ?? null,
+          faucetNextAt: nextAt,
+          dailyActive: typeof u.dailyBonus?.active === 'boolean' ? u.dailyBonus.active : null,
+          dailyLastClaim: u.dailyBonus?.lastClaim ?? null,
+          scBalance: sc ? Number(sc.amount) : null,
+          currencies: (u.balances || []).map((b) => b.available).filter(Boolean).map((b) => b.currency),
+          checkedAt: new Date().toISOString(),
+        },
       };
       await fetch(cfg.api + '/api/accounts/meta', {
         method: 'POST', headers: { 'content-type': 'application/json', 'x-sync-key': cfg.key }, body: JSON.stringify(m),
@@ -447,7 +476,7 @@
     tsScript().then(top_up);
     setInterval(top_up, 30000);
     pass(false);
-    setInterval(() => pass(false), 60000 + Math.random() * 20000);
+    setInterval(() => pass(false), 8000 + Math.random() * 4000);
   };
   if (document.readyState === 'complete') boot(); else window.addEventListener('load', boot);
 })();

@@ -127,6 +127,7 @@ app.get('/api/accounts', requireSyncKey, (_req, res) => {
       id: a.id, platform: a.platform, label: a.label, enabled: !!a.enabled, auto: !!a.auto,
       minValue: a.min_value, state: a.state, detail: a.detail, lastSeen: a.last_seen,
       username: a.username, vipLevel: a.vip_level, vipProgress: a.vip_progress, balance: a.balance,
+      meta: a.meta ? JSON.parse(a.meta) : null,
       today: todayFor(a.token),
     })),
   });
@@ -157,10 +158,19 @@ app.patch('/api/settings', requireSyncKey, (req, res) => {
   res.json({ ok: true });
 });
 
+app.post('/api/accounts/state', requireSyncKey, (req, res) => {
+  const { token, state, detail } = req.body || {};
+  if (!token || !state) return res.status(400).json({ error: 'token and state required' });
+  const acc = accountByToken(String(token));
+  if (!acc) return res.status(404).json({ error: 'unknown account' });
+  setAccountState(acc.id, state, detail);
+  res.json({ ok: true });
+});
+
 app.post('/api/accounts/meta', requireSyncKey, (req, res) => {
-  const { token, username, vipLevel, progress, balance } = req.body || {};
+  const { token, username, vipLevel, progress, balance, detail } = req.body || {};
   if (!token) return res.status(400).json({ error: 'token required' });
-  saveMeta(String(token), { username, vipLevel, progress, balance });
+  saveMeta(String(token), { username, vipLevel, progress, balance, detail: detail && typeof detail === 'object' ? detail : {} });
   res.json({ ok: true });
 });
 

@@ -147,6 +147,7 @@ db.exec(`
     vip_level TEXT,
     vip_progress REAL,
     balance REAL,
+    meta TEXT,
     state TEXT NOT NULL DEFAULT 'linked',
     detail TEXT,
     last_seen TEXT,
@@ -218,12 +219,12 @@ const stmtClaimsFor = db.prepare(`SELECT state, COUNT(*) n FROM code_claims WHER
 const stmtSessionNew = db.prepare(`INSERT INTO sessions (id) VALUES (?)`);
 const stmtSessionGet = db.prepare(`SELECT id FROM sessions WHERE id = ?`);
 const stmtSessionDrop = db.prepare(`DELETE FROM sessions WHERE id = ?`);
-const stmtMeta = db.prepare(`UPDATE accounts SET username = ?, vip_level = ?, vip_progress = ?, balance = ?, last_seen = CURRENT_TIMESTAMP, state = 'live' WHERE token = ?`);
+const stmtMeta = db.prepare(`UPDATE accounts SET username = ?, vip_level = ?, vip_progress = ?, balance = ?, meta = ?, last_seen = CURRENT_TIMESTAMP, state = 'live' WHERE token = ?`);
 
 export function newSession(id) { stmtSessionNew.run(id); }
 export function hasSession(id) { return !!stmtSessionGet.get(id); }
 export function dropSession(id) { stmtSessionDrop.run(id); }
-export function saveMeta(token, m) { stmtMeta.run(m.username || null, m.vipLevel != null ? String(m.vipLevel) : null, m.progress ?? null, m.balance ?? null, token); }
+export function saveMeta(token, m) { stmtMeta.run(m.username || null, m.vipLevel != null ? String(m.vipLevel) : null, m.progress ?? null, m.balance ?? null, JSON.stringify(m.detail || {}), token); }
 
 export function getSettings() { return Object.fromEntries(stmtSettingGet.all().map(r => [r.k, r.v])); }
 export function setSettings(obj) { for (const [k, v] of Object.entries(obj)) stmtSettingSet.run(k, String(v)); }

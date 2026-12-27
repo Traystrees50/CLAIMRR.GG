@@ -29,9 +29,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.5 var(--sans);-w
 .pill.on i{background:var(--ok);box-shadow:0 0 7px var(--ok)}
 .pill.bad{color:var(--acc);border-color:var(--acc-dim)}
 .pill.bad i{background:var(--acc)}
-main{max-width:1080px;margin:0 auto;padding:20px 16px 70px}
-h1{font:800 20px/1.2 var(--sans);letter-spacing:-.2px;margin:4px 0 3px}
-.sub{color:var(--dim);font-size:12px;margin:0 0 18px}
+main{max-width:1080px;margin:0 auto;padding:12px 16px 70px}
+h1{font:800 18px/1.2 var(--sans);letter-spacing:-.2px;margin:2px 0 2px}
+.sub{color:var(--dim);font-size:12px;margin:0 0 10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:11px;margin-bottom:14px;overflow:hidden}
 .card>h2{font:700 10.5px var(--mono);letter-spacing:1.1px;text-transform:uppercase;color:var(--dim);margin:0;padding:12px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:9px;justify-content:space-between}
 .card .body{padding:6px 14px}
@@ -79,14 +79,19 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
 .gate{position:fixed;inset:0;background:#07080a;z-index:50;display:none;align-items:center;justify-content:center;padding:20px}
 .gate.on{display:flex}
 .gatebox{width:100%;max-width:330px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
-.prof{display:flex;align-items:center;gap:12px;padding:12px 14px}
-.prof .av{width:38px;height:38px;border-radius:50%;background:#14171b;border:1px solid var(--line);display:grid;place-items:center;font:700 14px var(--mono);color:var(--acc)}
+.prof{display:flex;align-items:center;gap:10px;padding:10px 14px}
+#profRows{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+#profRows .row{display:block;padding:6px 0}
+#profRows .row .k{font-size:11px;color:var(--dim)}
+#profRows .row .mono{font-size:12px}
+@media(max-width:680px){#profRows{grid-template-columns:1fr}}
+.prof .av{width:32px;height:32px;border-radius:50%;background:#14171b;border:1px solid var(--line);display:grid;place-items:center;font:700 14px var(--mono);color:var(--acc)}
 .bar{height:5px;background:#14171b;border-radius:99px;overflow:hidden;margin-top:5px}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),#f5c542)}
 .sect{display:none}
 .sect.on{display:block}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 12px;min-height:66px;display:flex;flex-direction:column;justify-content:flex-end}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 11px;min-height:56px;display:flex;flex-direction:column;justify-content:flex-end}
 .stat b{display:block;font:800 17px var(--mono);margin-bottom:1px}
 .stat span{font:600 9.5px var(--mono);letter-spacing:.8px;color:var(--dim);text-transform:uppercase;line-height:1.25}
 .muted{color:var(--dim)}
@@ -154,15 +159,16 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
     </div>
 
     <div class="card" id="profCard" hidden>
-      <h2>Account profile</h2>
+      <h2>Account</h2>
       <div class="prof">
         <div class="av" id="profAv">?</div>
         <div style="flex:1">
           <div class="mono" id="profName">—</div>
-          <div class="muted" style="font-size:11px">VIP <span id="profLvl">—</span> · balance <span id="profBal">—</span> SC</div>
+          <div class="muted" style="font-size:11px" id="profVip"></div>
           <div class="bar"><i id="profBar" style="width:0%"></i></div>
         </div>
       </div>
+      <div class="body" id="profRows" style="padding:0 14px 12px"></div>
     </div>
 
     <div class="card">
@@ -447,15 +453,53 @@ $('gGo').onclick = async () => {
 
 $('gPin').onkeydown = (e) => { if (e.key === 'Enter') $('gGo').click(); };
 
+const rel = (iso) => {
+  if (!iso) return null;
+  const ms = new Date(iso).getTime() - Date.now();
+  if (isNaN(ms)) return null;
+  if (ms <= 0) return 'due now';
+  const m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000);
+  return m > 59 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm ' + String(s).padStart(2, '0') + 's';
+};
+const ago = (iso) => {
+  if (!iso) return null;
+  const ms = Date.now() - new Date(iso).getTime();
+  if (isNaN(ms)) return null;
+  const m = Math.floor(ms / 60000);
+  return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : Math.floor(m / 60) + 'h ago';
+};
+
+// every row here appears only when the API actually supplied the value
 function renderProfile(rows) {
   const a = rows.find((x) => x.username) || rows[0];
   $('profCard').hidden = !a || !a.username;
+  $('profRows').innerHTML = '';
   if (!a || !a.username) return;
   $('profName').textContent = a.username;
   $('profAv').textContent = a.username.slice(0, 2).toUpperCase();
-  $('profLvl').textContent = a.vipLevel ?? '—';
-  $('profBal').textContent = a.balance != null ? Number(a.balance).toFixed(2) : '—';
-  $('profBar').style.width = Math.max(0, Math.min(100, Number(a.vipProgress) || 0)) + '%';
+  const pct = a.vipProgress != null ? Math.max(0, Math.min(100, Number(a.vipProgress))) : null;
+  $('profVip').textContent = a.vipLevel ? `VIP tier ${a.vipLevel}${pct != null ? ' · ' + Math.round(pct) + '% toward next tier' : ''}` : '';
+  $('profBar').style.width = (pct ?? 0) + '%';
+  $('profBar').parentElement.hidden = pct == null;
+
+  const d = a.meta || {};
+  const add = (k, v, extra) => {
+    if (v == null || v === '') return;
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<div class="k">${k}</div><div class="mono">${esc(String(v))}</div>`;
+    $('profRows').append(row);
+  };
+  if (a.balance != null) add('Balance', Number(a.balance).toFixed(2) + ' SC');
+  if (d.faucetActive != null) add('VIP reload', d.faucetActive ? 'active' : 'not active');
+  if (d.faucetValue != null) add('Reload value', '$' + Number(d.faucetValue).toFixed(2));
+  if (d.faucetInterval != null) add('Reload interval', Math.round(d.faucetInterval / 60000) + ' min');
+  if (d.faucetNextAt) add('Next reload', rel(d.faucetNextAt));
+  if (d.faucetLastClaim) add('Last reload', ago(d.faucetLastClaim));
+  if (d.faucetExpires) add('Reload expires', rel(d.faucetExpires));
+  if (d.dailyActive != null) add('Daily $1', d.dailyActive ? (d.dailyLastClaim ? 'claimed ' + ago(d.dailyLastClaim) : 'ready') : 'not active');
+  const details = [d.currencies?.length ? d.currencies.join(', ') : null, d.checkedAt ? 'checked ' + ago(d.checkedAt) : null].filter(Boolean);
+  if (details.length) add('Details', details.join(' · '));
 }
 
 async function tick() {
@@ -467,7 +511,7 @@ async function tick() {
   await loadHistory();
 }
 $('refresh').onclick = () => { tick(); $('refresh').textContent = 'Refreshed'; setTimeout(() => ($('refresh').textContent = 'Refresh'), 1200); };
-gate().then((ok) => { if (ok) { tick(); setInterval(tick, 20000); } });
+gate().then((ok) => { if (ok) { tick(); setInterval(tick, 20000); setInterval(() => renderProfile(window.__rows || []), 1000); } });
 </script>
 </body>
 </html>
