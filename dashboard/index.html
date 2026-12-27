@@ -80,8 +80,8 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
 .gate.on{display:flex}
 .gatebox{width:100%;max-width:330px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
 .prof{display:flex;align-items:center;gap:10px;padding:10px 14px}
-#profRows{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
-#profRows .row{display:block;padding:6px 0}
+#profRows{display:grid;grid-template-columns:1fr 1fr;column-gap:20px}
+#profRows .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:5px 0;border-bottom:1px solid #131619}
 #profRows .row .k{font-size:11px;color:var(--dim)}
 #profRows .row .mono{font-size:12px}
 @media(max-width:680px){#profRows{grid-template-columns:1fr}}
@@ -151,13 +151,6 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
     <h1>Cloud Claimer</h1>
     <p class="sub">Codes are discovered server-side and claimed from your own logged-in tab. Stake caps 10 per account per day, UTC reset.</p>
 
-    <div class="stats">
-      <div class="stat"><b id="sClaimed">0</b><span>claimed today, all accounts</span></div>
-      <div class="stat"><b id="sQueued">0</b><span>queued, awaiting tab</span></div>
-      <div class="stat"><b id="sAccounts">0</b><span id="accStatLbl">accounts</span></div>
-      <div class="stat"><b id="sCodes">0</b><span>codes live</span></div>
-    </div>
-
     <div class="card" id="profCard" hidden>
       <h2>Account</h2>
       <div class="prof">
@@ -169,6 +162,13 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
         </div>
       </div>
       <div class="body" id="profRows" style="padding:0 14px 12px"></div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b id="sClaimed">0</b><span>claimed today, all accounts</span></div>
+      <div class="stat"><b id="sQueued">0</b><span>queued, awaiting tab</span></div>
+      <div class="stat"><b id="sAccounts">0</b><span id="accStatLbl">accounts</span></div>
+      <div class="stat"><b id="sCodes">0</b><span>codes live</span></div>
     </div>
 
     <div class="card">
