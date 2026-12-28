@@ -29,10 +29,12 @@ several accounts can share one panel.
    and a per-platform `status` of `Available`/`Unavailable`.
 2. Rows are upserted into `codes`, unique on `(platform, code)`. `Available` → `available`,
    `Unavailable` → `gone`. A sweeper marks `available` rows `gone` when unseen for 12 minutes.
-3. `POST /api/codes/queue {account, platform, minValue}` queues codes by descending value until
-   the account's daily cap (`MAX_CLAIMS_PER_DAY = 10`, UTC date) is reached, skipping anything
-   already queued/claimed/already/gone.
-4. The tab polls `GET /api/codes/due` and, for each job, mints a Turnstile token, POSTs
+3. `POST /api/codes/queue {account, platform, minValue}` queues codes by descending value, skipping
+   anything already queued/claimed/already/gone. The queue is a backlog, not proof that claims have
+   happened; the server also checks the account's remaining daily allowance when serving jobs.
+4. The tab polls `GET /api/codes/due?token=...`. The API counts claims by their result timestamp
+   (`updated_at`, UTC date) and returns no more than the remaining allowance (10 per account/day).
+   For each returned job, the tab mints a Turnstile token, POSTs
    `claimBonusCode(code, turnstileToken)` through the page's own `fetch` (so cookies, clearance
    and TLS are the browser's), then reports the outcome to `POST /api/codes/result`.
 5. Outcomes: `claimed`, `already`, `gone`, `ineligible`, `failed`, `retry`. `retry` rows stay
@@ -94,7 +96,7 @@ All `/api/codes/*` routes require `X-Sync-Key` when `SYNC_API_KEY` is set.
   string, not a silent zero).
 - Wager requirements are held but not enforced locally — an ineligible account reports
   `ineligible` per code.
-- Stake caps claims at 10/day per account, UTC midnight. Queueing never exceeds the cap, but a
-  second tab on the same account can double-queue; `(account, code_id)` uniqueness limits the
-  damage to one row.
+- Stake caps claims at 10/day per account, UTC midnight. The API now limits each account's due-job
+  responses to the remaining allowance. Keep one relay tab active per account: simultaneous tabs
+  can race before either reports a successful claim.
 - Shuffle has no code lane yet.
