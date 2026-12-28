@@ -264,6 +264,15 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
         <div class="empty" id="availableEmpty">Loading available codes…</div>
       </div>
     </div>
+    <div class="card">
+      <h2>Discovery sources <span class="counter" id="sourceCount">checking…</span></h2>
+      <div class="body">
+        <p class="muted" style="font-size:11.5px;margin:2px 0 10px">Each source reports its own health. A source error is shown here instead of being treated as a successful empty feed.</p>
+        <table><thead><tr><th>Source</th><th>Status</th><th>Last success</th><th>Codes</th></tr></thead><tbody id="sourceRows"></tbody></table>
+        <div class="empty" id="sourceEmpty">Waiting for the first source checks…</div>
+        <p class="muted" style="font-size:11px;margin:10px 0 0">Image OCR is optional (OCR_ENABLED=true plus tesseract.js). X/Instagram need accessible public RSS bridge URLs in SOCIAL_FEED_URLS; direct scraping is not assumed to work.</p>
+      </div>
+    </div>
   </section>
 
   <section class="sect" id="tab-install">
@@ -390,6 +399,20 @@ async function loadCodes() {
   $('codeRows').innerHTML = list.map(cell).join('');
   $('liveRows').innerHTML = list.map(cell).join('');
   $('liveEmpty').hidden = list.length > 0;
+}
+
+async function loadSourceStatus() {
+  const data = await get('/api/codes/sources').catch(() => null);
+  const rows = data?.sources || [];
+  $('sourceCount').textContent = rows.length + ' tracked';
+  $('sourceEmpty').hidden = rows.length > 0;
+  $('sourceRows').innerHTML = rows.map((r) => {
+    const good = r.status === 'ok';
+    const status = good ? 'OK' : 'ERROR';
+    const when = r.last_success ? ago(r.last_success) : '—';
+    const issue = r.last_error ? ' title="' + esc(r.last_error) + '"' : '';
+    return '<tr><td>' + esc(r.name) + '</td><td' + issue + '><span class="tag ' + (good ? 'ok' : 'lock') + '">' + status + '</span></td><td class="time">' + esc(when) + '</td><td class="val">' + Number(r.codes_found || 0) + '</td></tr>';
+  }).join('');
 }
 
 async function loadAvailableCodes() {
