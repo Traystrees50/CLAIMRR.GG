@@ -177,7 +177,7 @@ const stmtAvailable = db.prepare(`
   ORDER BY value DESC, dropped_at DESC LIMIT ?
 `);
 const stmtClaimedToday = db.prepare(`
-  SELECT COUNT(*) n FROM code_claims WHERE account = ? AND state = 'claimed' AND date(created_at) = date('now')
+  SELECT COUNT(*) n FROM code_claims WHERE account = ? AND state = 'claimed' AND date(COALESCE(updated_at, created_at)) = date('now')
 `);
 const stmtQueue = db.prepare(`
   INSERT INTO code_claims (account, platform, code_id) VALUES (?, ?, ?)
@@ -214,7 +214,7 @@ const stmtAccountDel = db.prepare(`DELETE FROM accounts WHERE id = ?`);
 const stmtAccountState = db.prepare(`UPDATE accounts SET state = ?, detail = ?, last_seen = CURRENT_TIMESTAMP WHERE id = ?`);
 const stmtSettingGet = db.prepare(`SELECT k, v FROM settings`);
 const stmtSettingSet = db.prepare(`INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`);
-const stmtClaimsFor = db.prepare(`SELECT state, COUNT(*) n FROM code_claims WHERE account = ? AND date(created_at) = date('now') GROUP BY state`);
+const stmtClaimsFor = db.prepare(`SELECT state, COUNT(*) n FROM code_claims WHERE account = ? AND date(COALESCE(updated_at, created_at)) = date('now') GROUP BY state`);
 
 const stmtSessionNew = db.prepare(`INSERT INTO sessions (id) VALUES (?)`);
 const stmtSessionGet = db.prepare(`SELECT id FROM sessions WHERE id = ?`);
