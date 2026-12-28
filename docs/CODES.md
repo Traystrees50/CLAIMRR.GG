@@ -4,7 +4,7 @@
 
 | Piece | Where it runs | Proven? |
 |---|---|---|
-| Code discovery | server (`lib/discovery.js`) | **yes** — live feed, 495 rows/poll, 25 available stored |
+| Code discovery | server (`lib/source-collector.js`) | **yes** — live feed, 495 rows/poll, 25 available stored |
 | Available/gone state | server | **yes** — from the feed's per-platform status field |
 | Claim queue, 10/day cap, value ordering | server | **yes** — queue capped at 10, jobs sorted by value |
 | Result recording | server | **yes** — states persisted, `claimedToday` increments |
@@ -32,9 +32,7 @@ several accounts can share one panel.
 
 ## Flow
 
-1. `lib/discovery.js` polls `https://stakestats.net/api/codes?platform=stakeus|stakecom` every
-   `DISCOVERY_SEC` (default 60). Each row carries `code`, `value`, `wager`, `tag`, `droppedAt`
-   and a per-platform `status` of `Available`/`Unavailable`.
+1. `lib/source-collector.js` polls StakeStats for both platforms, public Telegram previews for the configured Stake.com, Stake.us, and CodeStats channels, the public CodeStats.gg site, and any configured public RSS/Atom feeds. Polling defaults to `DISCOVERY_SEC=60` (minimum 30 seconds). Each source has an independent status row; social sources without a configured public feed remain marked WAITING. StakeStats rows carry `code`, `value`, `wager`, `tag`, `droppedAt` and per-platform availability status.
 2. Rows are upserted into `codes`, unique on `(platform, code)`. `Available` → `available`,
    `Unavailable` → `gone`. A sweeper marks `available` rows `gone` when unseen for 12 minutes.
 3. `POST /api/codes/queue {account, platform, minValue}` queues codes by descending value, skipping
