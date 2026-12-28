@@ -584,6 +584,7 @@ async function tick() {
   renderProfile(window.__rows || []);
   await loadCodes();
   await loadAvailableCodes();
+  await loadSourceStatus();
   await loadHistory();
 }
 $('refresh').onclick = () => { tick(); $('refresh').textContent = 'Refreshed'; setTimeout(() => ($('refresh').textContent = 'Refresh'), 1200); };
