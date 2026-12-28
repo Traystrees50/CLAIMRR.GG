@@ -213,13 +213,19 @@ app.post('/api/codes/queue', requireSyncKey, (req, res) => {
 
 app.get('/api/codes/due', requireSyncKey, (req, res) => {
   const token = req.query.token;
+  const requestedLimit = Math.max(1, Math.min(Number(req.query.limit) || 2, MAX_CLAIMS_PER_DAY));
   if (token) {
-    const acc = accountByToken(String(token));
+    const accountToken = String(token);
+    const acc = accountByToken(accountToken);
     if (!acc) return res.status(404).json({ error: 'account not linked', jobs: [] });
     if (!acc.enabled) return res.json({ jobs: [], disabled: true });
     setAccountState(acc.id, 'linked', null);
+    const remaining = Math.max(0, MAX_CLAIMS_PER_DAY - claimedToday(accountToken));
+    if (remaining === 0) return res.json({ jobs: [], dailyCapReached: true, remaining: 0, cap: MAX_CLAIMS_PER_DAY });
+    const jobs = dueClaims(Math.min(requestedLimit, remaining), accountToken);
+    return res.json({ jobs, dailyCapReached: false, remaining: Math.max(0, remaining - jobs.length), cap: MAX_CLAIMS_PER_DAY });
   }
-  res.json({ jobs: dueClaims(Number(req.query.limit) || 2, token ? String(token) : null) });
+  res.json({ jobs: dueClaims(requestedLimit, null) });
 });
 
 app.post('/api/codes/result', requireSyncKey, (req, res) => {
