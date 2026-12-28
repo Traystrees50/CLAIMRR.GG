@@ -91,6 +91,8 @@ function requireSyncKey(req, res, next) {
   // The API binds to loopback by default; public binds require a configured key at startup.
   const ip = (req.ip || '').replace('::ffff:', '');
   if (ip === '127.0.0.1' || ip === '::1') return next();
+  // A signed-in dashboard session is also trusted; non-browser clients still need the sync key.
+  if (hasSession(req.cookies[COOKIE])) return next();
   const provided = req.header('X-Sync-Key');
   if (provided !== SYNC_API_KEY) {
     return res.status(401).json({ error: 'Invalid or missing X-Sync-Key header' });
