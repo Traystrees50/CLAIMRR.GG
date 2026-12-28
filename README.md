@@ -46,7 +46,7 @@ Nothing here is simulated. Discovery, queueing, the daily cap and result recordi
    ```
    node server/sync-api.js
    ```
-   Expect `[SYNC-API] Listening on http://0.0.0.0:3080`.
+   Expect `[SYNC-API] Listening on http://127.0.0.1:3080`. The API binds to loopback by default. For cloud hosting, set `HOST=0.0.0.0` and a strong `SYNC_API_KEY`.
 7. Open http://localhost:3080. The badge must read **api online**. Give the codes panel a minute — a couple of dozen real codes should appear.
 
 ---
@@ -90,7 +90,7 @@ More tabs = more accounts. Each links separately and is counted separately.
 | Key | Meaning |
 |---|---|
 | `PORT` | Panel port, default 3080 |
-| `SYNC_API_KEY` | Optional. Empty = no key for loopback; set it before exposing the port |
+| `SYNC_API_KEY` | Required when `HOST` is not loopback; use a strong random value |
 | `CLAIMER_DB_PATH` | SQLite file, default `./data/claimer.db` |
 | `DISCOVERY_SEC` | Feed poll interval, default 60 |
 | `PROXY_URL` | Optional real proxy for the Playwright worker (not the panel URL) |
