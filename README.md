@@ -10,6 +10,11 @@ Nothing here is simulated. Discovery, queueing, the daily cap and result recordi
 
 The discovery collector keeps the existing StakeStats feed and adds public Telegram previews for the official Stake.com channels (main, Daily Drops, Live Challenges, High Rollers), Stake.us (main and Daily Drops), and CodeStats.gg's public Telegram channel (@codestats2). It also reads the public CodeStats.gg live site. Public Telegram previews are read from `t.me/s/<channel>`; no Telegram login, personal session, bot token, or private-channel access is used.
 
+Configured public Telegram sources:
+- Stake.com: [main](https://t.me/StakeCasino), [Daily Drops](https://t.me/StakecomDailyDrops), [Live Challenges](https://t.me/Stakelivechallenges), [High Rollers](https://t.me/stakecomhighrollers).
+- Stake.us: [main](https://t.me/StakeSocial), [Daily Drops](https://t.me/StakeUSDailyDrops).
+- CodeStats.gg: [@codestats2](https://t.me/codestats2) and [live site](https://codestats.gg/).
+
 The dashboard's **Discovery sources** panel shows each source's latest success, errors, and code count. A failed source is reported as an error rather than silently counted as a successful empty response. Codes are normalized and deduplicated by platform + code in the existing database. Source attribution is updated when a code is seen again.
 
 ### Public social feeds and OCR
