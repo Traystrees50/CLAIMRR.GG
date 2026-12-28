@@ -7,13 +7,40 @@ const processes = [
   { name: 'DISCORD-BOT', cmd: 'node', args: ['bot/index.js'] },
 ];
 
+const children = new Set();
+let shuttingDown = false;
+
 for (const proc of processes) {
   if (proc.name === 'DISCORD-BOT' && !process.env.DISCORD_TOKEN) {
     console.log('[MANAGER] DISCORD_TOKEN not set in .env — skipping Discord bot process.');
     continue;
   }
   const child = spawn(proc.cmd, proc.args, { stdio: 'inherit' });
-  child.on('exit', (code) => {
-    console.error(`[MANAGER] ${proc.name} exited with code ${code}`);
+  children.add(child);
+  child.on('error', (err) => {
+    children.delete(child);
+    console.error(`[MANAGER] Could not start ${proc.name}: ${err.message}`);
+  });
+  child.on('exit', (code, signal) => {
+    children.delete(child);
+    console.error(`[MANAGER] ${proc.name} exited (code ${code}, signal ${signal || 'none'})`);
   });
 }
+
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[MANAGER] Received ${signal}; stopping child processes...`);
+  for (const child of children) {
+    if (!child.killed) child.kill(signal);
+  }
+  const forceStop = setTimeout(() => {
+    for (const child of children) {
+      if (!child.killed) child.kill('SIGKILL');
+    }
+  }, 10000);
+  forceStop.unref();
+}
+
+process.once('SIGINT', () => shutdown('SIGINT'));
+process.once('SIGTERM', () => shutdown('SIGTERM'));
