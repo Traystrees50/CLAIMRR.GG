@@ -14,6 +14,8 @@ services:
         value: production
       - key: PORT
         value: 3080
+      - key: HOST
+        value: 0.0.0.0
       - key: CLAIMER_DB_PATH
         value: /app/data/claimer.db
       - key: JITTER_MIN_SEC
