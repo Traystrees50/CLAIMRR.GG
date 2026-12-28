@@ -4,7 +4,7 @@ import cors from 'cors';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getAllCooldowns, upsertCooldown, insertLog, claimedToday, dueClaims, setClaimResult, recentClaims, claimStats, listAvailableCodes } from '../db/database.js';
-import { startDiscovery, discoveryStats, queueForAccount, MAX_CLAIMS_PER_DAY } from '../lib/discovery.js';
+import { startDiscovery, discoveryStats, queueForAccount, MAX_CLAIMS_PER_DAY } from '../lib/source-collector.js';
 import crypto from 'node:crypto';
 import cookieParser from 'cookie-parser';
 import { getSettings, setSettings, newSession, hasSession, dropSession, saveMeta, upsertAccount, listAccounts, accountByToken, setAccount, removeAccount, setAccountState, todayFor } from '../db/database.js';
@@ -215,7 +215,7 @@ app.get('/api/codes/available', requireSyncKey, (req, res) => {
   });
 });
 
-app.get('/api/codes/status', (_req, res) => {
+app.get('/api/codes/sources', requireSyncKey, (_req, res) => {\n  res.json({ sources: discoveryStats().sources || [] });\n});\n\napp.get('/api/codes/status', (_req, res) => {
   res.json({ discovery: discoveryStats(), claims: claimStats(), cap: MAX_CLAIMS_PER_DAY });
 });
 
