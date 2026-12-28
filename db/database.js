@@ -176,6 +176,11 @@ const stmtAvailable = db.prepare(`
     AND code NOT IN (SELECT c.code FROM code_claims cc JOIN codes c ON c.id = cc.code_id WHERE cc.account = ? AND cc.state IN ('claimed','already','queued','sending'))
   ORDER BY value DESC, dropped_at DESC LIMIT ?
 `);
+const stmtListAvailable = db.prepare(`
+  SELECT id, platform, code, value, wager, tag, dropped_at, first_seen, last_seen
+  FROM codes WHERE state = 'available' AND (? IS NULL OR platform = ?)
+  ORDER BY value DESC, dropped_at DESC LIMIT ?
+`);
 const stmtClaimedToday = db.prepare(`
   SELECT COUNT(*) n FROM code_claims WHERE account = ? AND state = 'claimed' AND date(COALESCE(updated_at, created_at)) = date('now')
 `);
@@ -241,6 +246,10 @@ export function upsertCode(r) {
   stmtUpsertCode.run({ platform: r.platform, code: r.code, value: r.value ?? null, wager: r.wager ?? null, tag: r.tag ?? null, source: r.source ?? 'stakestats', state: r.state || 'available', dropped_at: r.dropped_at ?? null });
 }
 export function availableCodes(platform, account, limit = 25) { return stmtAvailable.all(platform, account, limit); }
+export function listAvailableCodes(platform = null, limit = 50) {
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 100));
+  return stmtListAvailable.all(platform, platform, safeLimit);
+}
 export function claimedToday(account) { return stmtClaimedToday.get(account).n; }
 export function queueClaim(account, platform, codeId) { stmtQueue.run(account, platform, codeId); }
 export function dueClaims(limit = 5, account = null) { return stmtDue.all(account, account, limit); }
