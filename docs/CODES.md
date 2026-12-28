@@ -14,6 +14,14 @@
 Server-side GraphQL is not coming back: the block is Cloudflare TLS fingerprinting, so the tab
 does the claiming exactly like the site itself would.
 
+## No-relay mode (manual claim)
+
+The cloud service can discover and list available codes without a browser relay. Use the authenticated
+`GET /api/codes/available?platform=stake.us&limit=50` endpoint (or `stake.com`) to retrieve
+currently available codes. Open Stake's official site, go to **Offers**, and enter a code yourself.
+This mode does not log in, redeem codes, obtain browser challenges, or make private claim requests.
+It is useful when no relay device is online, but it is not unattended automatic claiming.
+
 ## Accounts
 
 Accounts link themselves: the relay POSTs its token to `/api/accounts/connect` once and appears
@@ -75,6 +83,7 @@ All `/api/codes/*` routes require `X-Sync-Key` when `SYNC_API_KEY` is set.
 | `GET /api/accounts` | accounts with today's counts |
 | `PATCH /api/accounts/:id` | `{enabled, auto, minValue}` |
 | `DELETE /api/accounts/:id` | unlink |
+| `GET /api/codes/available?platform=&limit=` | no-relay list of currently available codes for manual redemption |
 | `GET /api/codes/status` | discovery counters, claim tallies, daily cap |
 | `POST /api/codes/queue` | `{account, platform, minValue}` → `{queued, remaining}` |
 | `GET /api/codes/due?limit=` | jobs awaiting a tab |
