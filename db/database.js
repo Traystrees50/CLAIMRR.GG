@@ -154,6 +154,13 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 
+  CREATE TABLE IF NOT EXISTS source_status (
+    source_id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT, status TEXT NOT NULL DEFAULT 'unknown',
+    last_success TEXT, last_error TEXT, items_seen INTEGER NOT NULL DEFAULT 0,
+    codes_found INTEGER NOT NULL DEFAULT 0, media_pending INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
   CREATE TABLE IF NOT EXISTS settings (
     k TEXT PRIMARY KEY,
     v TEXT
@@ -241,6 +248,21 @@ export function setAccount(id, enabled, auto, minValue) { stmtAccountSet.run(ena
 export function removeAccount(id) { stmtAccountDel.run(id); }
 export function setAccountState(id, state, detail) { stmtAccountState.run(state, detail || null, id); }
 export function todayFor(account) { return Object.fromEntries(stmtClaimsFor.all(account).map(r => [r.state, r.n])); }
+
+const stmtSourceStatus = db.prepare(`
+  INSERT INTO source_status (source_id,name,url,status,last_success,last_error,items_seen,codes_found,media_pending,updated_at)
+  VALUES (@source_id,@name,@url,@status,@last_success,@last_error,@items_seen,@codes_found,@media_pending,CURRENT_TIMESTAMP)
+  ON CONFLICT(source_id) DO UPDATE SET name=excluded.name,url=excluded.url,status=excluded.status,
+    last_success=COALESCE(excluded.last_success,source_status.last_success),last_error=excluded.last_error,
+    items_seen=excluded.items_seen,codes_found=excluded.codes_found,media_pending=excluded.media_pending,
+    updated_at=CURRENT_TIMESTAMP
+`);
+export function upsertSourceStatus(r) {
+  stmtSourceStatus.run({source_id:r.source_id,name:r.name,url:r.url||null,status:r.status||'unknown',
+    last_success:r.last_success||null,last_error:r.last_error||null,items_seen:r.items_seen||0,
+    codes_found:r.codes_found||0,media_pending:r.media_pending||0});
+}
+export function listSourceStatuses() { return db.prepare('SELECT * FROM source_status ORDER BY name').all(); }
 
 export function upsertCode(r) {
   stmtUpsertCode.run({ platform: r.platform, code: r.code, value: r.value ?? null, wager: r.wager ?? null, tag: r.tag ?? null, source: r.source ?? 'stakestats', state: r.state || 'available', dropped_at: r.dropped_at ?? null });
