@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getAllCooldowns, upsertCooldown, insertLog, claimedToday, dueClaims, setClaimResult, recentClaims, claimStats } from '../db/database.js';
+import { getAllCooldowns, upsertCooldown, insertLog, claimedToday, dueClaims, setClaimResult, recentClaims, claimStats, listAvailableCodes } from '../db/database.js';
 import { startDiscovery, discoveryStats, queueForAccount, MAX_CLAIMS_PER_DAY } from '../lib/discovery.js';
 import crypto from 'node:crypto';
 import cookieParser from 'cookie-parser';
@@ -198,6 +198,21 @@ app.get('/api/actions', requireSyncKey, (req, res) => {
 // give the userscript a clean install URL
 app.get('/sc-code-claimer.user.js', (_req, res) => {
   res.type('text/javascript').sendFile(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../sc-code-claimer.user.js'));
+});
+
+// No-relay mode: expose discovered codes for manual redemption in Stake's own Offers page.
+app.get('/api/codes/available', requireSyncKey, (req, res) => {
+  const requestedPlatform = req.query.platform ? String(req.query.platform).toLowerCase() : null;
+  const allowedPlatforms = new Set(['stake.us', 'stake.com']);
+  if (requestedPlatform && !allowedPlatforms.has(requestedPlatform)) {
+    return res.status(400).json({ error: 'platform must be stake.us or stake.com' });
+  }
+  const limit = Math.max(1, Math.min(Number(req.query.limit) || 50, 100));
+  res.json({
+    mode: 'manual-no-relay',
+    claimMethod: 'Open Stake, visit Offers, and enter the code there. No automated claim is performed by this endpoint.',
+    codes: listAvailableCodes(requestedPlatform, limit),
+  });
 });
 
 app.get('/api/codes/status', (_req, res) => {
