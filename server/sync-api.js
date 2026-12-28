@@ -11,8 +11,14 @@ import { getSettings, setSettings, newSession, hasSession, dropSession, saveMeta
 
 const app = express();
 const PORT = Number(process.env.PORT || 3080);
+const HOST = process.env.HOST || '127.0.0.1';
 const SYNC_API_KEY = process.env.SYNC_API_KEY || '';
 const DISCORD_WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL || '';
+
+const isLoopbackHost = ['127.0.0.1', '::1', 'localhost'].includes(HOST);
+if (!isLoopbackHost && !SYNC_API_KEY) {
+  throw new Error('SYNC_API_KEY is required when HOST is not loopback. Set a strong key before exposing the sync API.');
+}
 
 app.use(cors());
 app.use(express.json());
@@ -80,7 +86,7 @@ app.get('/', (_req, res) => res.sendFile(path.join(DASH_DIR, 'index.html')));
 
 function requireSyncKey(req, res, next) {
   if (!SYNC_API_KEY) return next();
-  // the panel is local by definition; a key only matters once the port is exposed
+  // The API binds to loopback by default; public binds require a configured key at startup.
   const ip = (req.ip || '').replace('::ffff:', '');
   if (ip === '127.0.0.1' || ip === '::1') return next();
   const provided = req.header('X-Sync-Key');
@@ -253,6 +259,6 @@ app.post('/api/sync-claim', requireSyncKey, async (req, res) => {
 // queue is capped per account inside queueForAccount; auto top-up runs on a timer
 startDiscovery(Number(process.env.DISCOVERY_SEC || 60) * 1000);
 
-app.listen(PORT, () => {
-  console.log(`[SYNC-API] Listening on http://0.0.0.0:${PORT}`);
+app.listen(PORT, HOST, () => {
+  console.log(`[SYNC-API] Listening on http://${HOST}:${PORT}`);
 });
