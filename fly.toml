@@ -6,6 +6,7 @@ primary_region = "ord"
 
 [env]
   PORT = "3080"
+  HOST = "0.0.0.0"
   CLAIMER_DB_PATH = "/app/data/claimer.db"
   JITTER_MIN_SEC = "90"
   JITTER_MAX_SEC = "600"

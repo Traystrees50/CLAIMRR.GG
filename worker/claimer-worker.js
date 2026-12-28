@@ -147,7 +147,7 @@ async function runSiteNavigationAndClaim(page, site) {
   return { status: 'WAITING', detail: 'Daily bonus currently on cooldown' };
 }
 
-export async function runWorkerSweep() {
+async function runWorkerSweepInternal() {
   const isLoginMode = process.argv.includes('--login');
   const cooldownMap = getAllCooldowns();
   const now = Date.now();
@@ -243,6 +243,21 @@ export async function runWorkerSweep() {
   }
 
   await context.close();
+}
+
+let activeSweep = null;
+
+// Prevent the 15-minute scheduler or a manual trigger from opening overlapping
+// persistent browser contexts while a previous sweep is still running.
+export function runWorkerSweep() {
+  if (activeSweep) {
+    console.log('[WORKER] Sweep already running; skipping overlapping trigger.');
+    return activeSweep;
+  }
+  activeSweep = runWorkerSweepInternal().finally(() => {
+    activeSweep = null;
+  });
+  return activeSweep;
 }
 
 if (process.argv.includes('--login')) {

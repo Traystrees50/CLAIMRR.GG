@@ -154,6 +154,13 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 
+  CREATE TABLE IF NOT EXISTS source_status (
+    source_id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT, status TEXT NOT NULL DEFAULT 'unknown',
+    last_success TEXT, last_error TEXT, items_seen INTEGER NOT NULL DEFAULT 0,
+    codes_found INTEGER NOT NULL DEFAULT 0, media_pending INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
   CREATE TABLE IF NOT EXISTS settings (
     k TEXT PRIMARY KEY,
     v TEXT
@@ -168,16 +175,22 @@ const stmtUpsertCode = db.prepare(`
   VALUES (@platform, @code, @value, @wager, @tag, @source, @state, CURRENT_TIMESTAMP, @dropped_at)
   ON CONFLICT(platform, code) DO UPDATE SET
     state = excluded.state, last_seen = CURRENT_TIMESTAMP,
-    value = COALESCE(excluded.value, codes.value), wager = COALESCE(excluded.wager, codes.wager)
+    value = COALESCE(excluded.value, codes.value), wager = COALESCE(excluded.wager, codes.wager),
+    source = COALESCE(excluded.source, codes.source)
 `);
 const stmtAvailable = db.prepare(`
   SELECT id, platform, code, value, wager FROM codes
   WHERE platform = ? AND state = 'available'
-    AND code NOT IN (SELECT c.code FROM code_claims cc JOIN codes c ON c.id = cc.code_id WHERE cc.account = ? AND cc.state IN ('claimed','already','queued','sending'))
+    AND id NOT IN (SELECT code_id FROM code_claims WHERE account = ? AND state IN ('claimed','already','queued','sending'))
+  ORDER BY value DESC, dropped_at DESC LIMIT ?
+`);
+const stmtListAvailable = db.prepare(`
+  SELECT id, platform, code, value, wager, tag, dropped_at, first_seen, last_seen
+  FROM codes WHERE state = 'available' AND (? IS NULL OR platform = ?)
   ORDER BY value DESC, dropped_at DESC LIMIT ?
 `);
 const stmtClaimedToday = db.prepare(`
-  SELECT COUNT(*) n FROM code_claims WHERE account = ? AND state = 'claimed' AND date(created_at) = date('now')
+  SELECT COUNT(*) n FROM code_claims WHERE account = ? AND state = 'claimed' AND date(COALESCE(updated_at, created_at)) = date('now')
 `);
 const stmtQueue = db.prepare(`
   INSERT INTO code_claims (account, platform, code_id) VALUES (?, ?, ?)
@@ -214,7 +227,7 @@ const stmtAccountDel = db.prepare(`DELETE FROM accounts WHERE id = ?`);
 const stmtAccountState = db.prepare(`UPDATE accounts SET state = ?, detail = ?, last_seen = CURRENT_TIMESTAMP WHERE id = ?`);
 const stmtSettingGet = db.prepare(`SELECT k, v FROM settings`);
 const stmtSettingSet = db.prepare(`INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`);
-const stmtClaimsFor = db.prepare(`SELECT state, COUNT(*) n FROM code_claims WHERE account = ? AND date(created_at) = date('now') GROUP BY state`);
+const stmtClaimsFor = db.prepare(`SELECT state, COUNT(*) n FROM code_claims WHERE account = ? AND date(COALESCE(updated_at, created_at)) = date('now') GROUP BY state`);
 
 const stmtSessionNew = db.prepare(`INSERT INTO sessions (id) VALUES (?)`);
 const stmtSessionGet = db.prepare(`SELECT id FROM sessions WHERE id = ?`);
@@ -237,10 +250,29 @@ export function removeAccount(id) { stmtAccountDel.run(id); }
 export function setAccountState(id, state, detail) { stmtAccountState.run(state, detail || null, id); }
 export function todayFor(account) { return Object.fromEntries(stmtClaimsFor.all(account).map(r => [r.state, r.n])); }
 
+const stmtSourceStatus = db.prepare(`
+  INSERT INTO source_status (source_id,name,url,status,last_success,last_error,items_seen,codes_found,media_pending,updated_at)
+  VALUES (@source_id,@name,@url,@status,@last_success,@last_error,@items_seen,@codes_found,@media_pending,CURRENT_TIMESTAMP)
+  ON CONFLICT(source_id) DO UPDATE SET name=excluded.name,url=excluded.url,status=excluded.status,
+    last_success=COALESCE(excluded.last_success,source_status.last_success),last_error=excluded.last_error,
+    items_seen=excluded.items_seen,codes_found=excluded.codes_found,media_pending=excluded.media_pending,
+    updated_at=CURRENT_TIMESTAMP
+`);
+export function upsertSourceStatus(r) {
+  stmtSourceStatus.run({source_id:r.source_id,name:r.name,url:r.url||null,status:r.status||'unknown',
+    last_success:r.last_success||null,last_error:r.last_error||null,items_seen:r.items_seen||0,
+    codes_found:r.codes_found||0,media_pending:r.media_pending||0});
+}
+export function listSourceStatuses() { return db.prepare('SELECT * FROM source_status ORDER BY name').all(); }
+
 export function upsertCode(r) {
   stmtUpsertCode.run({ platform: r.platform, code: r.code, value: r.value ?? null, wager: r.wager ?? null, tag: r.tag ?? null, source: r.source ?? 'stakestats', state: r.state || 'available', dropped_at: r.dropped_at ?? null });
 }
 export function availableCodes(platform, account, limit = 25) { return stmtAvailable.all(platform, account, limit); }
+export function listAvailableCodes(platform = null, limit = 50) {
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 100));
+  return stmtListAvailable.all(platform, platform, safeLimit);
+}
 export function claimedToday(account) { return stmtClaimedToday.get(account).n; }
 export function queueClaim(account, platform, codeId) { stmtQueue.run(account, platform, codeId); }
 export function dueClaims(limit = 5, account = null) { return stmtDue.all(account, account, limit); }

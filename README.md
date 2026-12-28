@@ -6,6 +6,33 @@ Nothing here is simulated. Discovery, queueing, the daily cap and result recordi
 
 ---
 
+## Multi-source discovery
+
+The discovery collector keeps the existing StakeStats feed and adds public Telegram previews for the official Stake.com channels (main, Daily Drops, Live Challenges, High Rollers), Stake.us (main and Daily Drops), and CodeStats.gg's public Telegram channel (@codestats2). It also reads the public CodeStats.gg live site. Public Telegram previews are read from `t.me/s/<channel>`; no Telegram login, personal session, bot token, or private-channel access is used.
+
+Configured public Telegram sources:
+- Stake.com: [main](https://t.me/StakeCasino), [Daily Drops](https://t.me/StakecomDailyDrops), [Live Challenges](https://t.me/Stakelivechallenges), [High Rollers](https://t.me/stakecomhighrollers).
+- Stake.us: [main](https://t.me/StakeSocial), [Daily Drops](https://t.me/StakeUSDailyDrops).
+- CodeStats.gg: [@codestats2](https://t.me/codestats2) and [live site](https://codestats.gg/).
+
+The dashboard's **Discovery sources** panel shows each source's latest success, errors, and code count. A failed source is reported as an error rather than silently counted as a successful empty response. Codes are normalized and deduplicated by platform + code in the existing database. Source attribution is updated when a code is seen again.
+
+### Public social feeds and OCR
+
+X and Instagram do not provide a stable anonymous public feed interface for this server. To include those posts, configure accessible public RSS/Atom bridge URLs in `SOCIAL_FEED_URLS` as comma-separated `name=https://...` entries (for example `x=https://...`). The dashboard shows these sources as WAITING until configured. The collector does not bypass login walls, platform rate limits, or anti-bot checks.
+
+Telegram image OCR is optional. Install `tesseract.js` with `npm install tesseract.js`, set `OCR_ENABLED=true`, and restart the service. The collector only downloads public image media up to 5 MB and attempts OCR locally; unsupported video, oversized media, failed OCR, or hidden/private content is not treated as successfully scanned. The source health panel reports errors. OCR is best-effort and may miss stylized or low-resolution codes.
+
+Polling defaults to every 60 seconds (minimum 30 seconds). Respect source terms and back off on HTTP errors. This collector only discovers and lists codes; it does not make server-side Stake redemption requests. The existing browser relay and claim workflow are unchanged.
+
+## No-relay option
+
+The cloud discovery service can run without a browser relay and expose available codes through
+`GET /api/codes/available?platform=stake.us&limit=50` (or `stake.com`). Sign in to the dashboard
+or use the configured sync key, then open Stake's official **Offers** page and redeem a code
+manually. This is a notification/listing path only: it does not perform unattended claims or
+bypass Stake's browser security checks. The existing relay remains optional and unchanged.
+
 ## What you get
 
 - **Panel** at `http://localhost:3080` — Leaked.GG branded: key card, automation toggles, minimum value, linked accounts, claim history, live codes.
@@ -41,13 +68,13 @@ Nothing here is simulated. Discovery, queueing, the daily cap and result recordi
    ```
    copy .env.example .env
    ```
-5. Leave `SYNC_API_KEY=*** empty. The panel is local-only and needs no key; set one only if you expose the port. Clear `PROXY_URL=` too unless you actually run a proxy.
+5. For local use, leave `HOST=127.0.0.1` and `SYNC_API_KEY` empty. For cloud use, set `HOST=0.0.0.0` and configure a strong `SYNC_API_KEY` in the host's secret manager before starting.
 6. Start it:
    ```
    node server/sync-api.js
    ```
-   Expect `[SYNC-API] Listening on http://0.0.0.0:3080`.
-7. Open http://localhost:3080. The badge must read **api online**. Give the codes panel a minute — a couple of dozen real codes should appear.
+   Expect `[SYNC-API] Listening on http://127.0.0.1:3080`. The API binds to loopback by default. For cloud hosting, set `HOST=0.0.0.0` and a strong `SYNC_API_KEY`.
+7. Open the dashboard. For local loopback setup, create your username and PIN normally. For the first remote/cloud setup, enter the existing `SYNC_API_KEY` in the sync-key field along with your username and PIN; the key is used only for that request and is not saved by the dashboard. After setup, the signed-in dashboard session is accepted. Keep the key configured in the host secret manager for relay/API clients.
 
 ---
 
@@ -90,7 +117,7 @@ More tabs = more accounts. Each links separately and is counted separately.
 | Key | Meaning |
 |---|---|
 | `PORT` | Panel port, default 3080 |
-| `SYNC_API_KEY` | Optional. Empty = no key for loopback; set it before exposing the port |
+| `SYNC_API_KEY` | Required when `HOST` is not loopback; use a strong random value |
 | `CLAIMER_DB_PATH` | SQLite file, default `./data/claimer.db` |
 | `DISCOVERY_SEC` | Feed poll interval, default 60 |
 | `PROXY_URL` | Optional real proxy for the Playwright worker (not the panel URL) |
@@ -108,7 +135,8 @@ Everything is one SQLite file: `data/claimer.db` (WAL mode). Accounts, codes, qu
 
 ```
 server/sync-api.js          panel + API + discovery boot
-lib/discovery.js            feed polling, availability mapping, auto queue, daily cap
+lib/source-collector.js    multi-source polling, source health, auto queue, daily cap
+lib/discovery.js            legacy StakeStats discovery module (retained)
 db/database.js              schema, prepared statements
 dashboard/index.html        the panel
 sc-code-claimer.user.js     relay userscript (code lane)
@@ -124,7 +152,7 @@ docs/CODES.md               how the code lane works, proven vs unproven
 | Symptom | Cause | Fix |
 |---|---|---|
 | `Cannot GET /` | old copy without the dashboard | pull the latest, restart |
-| Badge `key required` | `.env` has a key and the page has none | blank `SYNC_API_KEY`, restart |
+| Remote API returns `401` | Remote requests need a valid `X-Sync-Key` or signed-in dashboard session | Configure the key in the client/host environment and sign in |
 | Badge `api unreachable` | server not running | `node server/sync-api.js` |
 | Codes list empty for minutes | feed throttling or no drops | check for `feed error` on the panel |
 | Relay logs `no account token yet` | tab not logged in, or capture blocked | log in, press **grab**, or paste the token |
@@ -139,7 +167,8 @@ docs/CODES.md               how the code lane works, proven vs unproven
 - Claim execution needs a live logged-in tab. There is no headless path that survives Cloudflare today.
 - Shuffle has no code lane yet — same for the other nine casinos, which stay on the daily/reload lane.
 - `VIP reload`, `Daily $1` and `Auto-vault` toggles store their state but are not yet driven by the code engine.
-- No login on the panel; it is a local tool. Do not expose port 3080 publicly without setting `SYNC_API_KEY`.
+- The dashboard supports a local loopback setup by default. Cloud deployments must set `HOST=0.0.0.0` and a strong `SYNC_API_KEY`; do not expose the service without it.
+- The existing `.env` configuration is preserved unchanged by this maintenance branch. No tokens, API keys, webhook URLs or credentials are automatically reset, replaced or revoked. If this repository is public, credentials committed to it may be exposed; review access and rotate only when you explicitly choose to do so.
 
 ---
 

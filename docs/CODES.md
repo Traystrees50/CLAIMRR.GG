@@ -4,7 +4,7 @@
 
 | Piece | Where it runs | Proven? |
 |---|---|---|
-| Code discovery | server (`lib/discovery.js`) | **yes** — live feed, 495 rows/poll, 25 available stored |
+| Code discovery | server (`lib/source-collector.js`) | **yes** — live feed, 495 rows/poll, 25 available stored |
 | Available/gone state | server | **yes** — from the feed's per-platform status field |
 | Claim queue, 10/day cap, value ordering | server | **yes** — queue capped at 10, jobs sorted by value |
 | Result recording | server | **yes** — states persisted, `claimedToday` increments |
@@ -13,6 +13,14 @@
 
 Server-side GraphQL is not coming back: the block is Cloudflare TLS fingerprinting, so the tab
 does the claiming exactly like the site itself would.
+
+## No-relay mode (manual claim)
+
+The cloud service can discover and list available codes without a browser relay. Use the authenticated
+`GET /api/codes/available?platform=stake.us&limit=50` endpoint (or `stake.com`) to retrieve
+currently available codes. Open Stake's official site, go to **Offers**, and enter a code yourself.
+This mode does not log in, redeem codes, obtain browser challenges, or make private claim requests.
+It is useful when no relay device is online, but it is not unattended automatic claiming.
 
 ## Accounts
 
@@ -24,15 +32,15 @@ several accounts can share one panel.
 
 ## Flow
 
-1. `lib/discovery.js` polls `https://stakestats.net/api/codes?platform=stakeus|stakecom` every
-   `DISCOVERY_SEC` (default 60). Each row carries `code`, `value`, `wager`, `tag`, `droppedAt`
-   and a per-platform `status` of `Available`/`Unavailable`.
+1. `lib/source-collector.js` polls StakeStats for both platforms, public Telegram previews for the configured Stake.com, Stake.us, and CodeStats channels, the public CodeStats.gg site, and any configured public RSS/Atom feeds. Polling defaults to `DISCOVERY_SEC=60` (minimum 30 seconds). Each source has an independent status row; social sources without a configured public feed remain marked WAITING. StakeStats rows carry `code`, `value`, `wager`, `tag`, `droppedAt` and per-platform availability status.
 2. Rows are upserted into `codes`, unique on `(platform, code)`. `Available` → `available`,
    `Unavailable` → `gone`. A sweeper marks `available` rows `gone` when unseen for 12 minutes.
-3. `POST /api/codes/queue {account, platform, minValue}` queues codes by descending value until
-   the account's daily cap (`MAX_CLAIMS_PER_DAY = 10`, UTC date) is reached, skipping anything
-   already queued/claimed/already/gone.
-4. The tab polls `GET /api/codes/due` and, for each job, mints a Turnstile token, POSTs
+3. `POST /api/codes/queue {account, platform, minValue}` queues codes by descending value, skipping
+   anything already queued/claimed/already/gone. The queue is a backlog, not proof that claims have
+   happened; the server also checks the account's remaining daily allowance when serving jobs.
+4. The tab polls `GET /api/codes/due?token=...`. The API counts claims by their result timestamp
+   (`updated_at`, UTC date) and returns no more than the remaining allowance (10 per account/day).
+   For each returned job, the tab mints a Turnstile token, POSTs
    `claimBonusCode(code, turnstileToken)` through the page's own `fetch` (so cookies, clearance
    and TLS are the browser's), then reports the outcome to `POST /api/codes/result`.
 5. Outcomes: `claimed`, `already`, `gone`, `ineligible`, `failed`, `retry`. `retry` rows stay
@@ -73,6 +81,7 @@ All `/api/codes/*` routes require `X-Sync-Key` when `SYNC_API_KEY` is set.
 | `GET /api/accounts` | accounts with today's counts |
 | `PATCH /api/accounts/:id` | `{enabled, auto, minValue}` |
 | `DELETE /api/accounts/:id` | unlink |
+| `GET /api/codes/available?platform=&limit=` | no-relay list of currently available codes for manual redemption |
 | `GET /api/codes/status` | discovery counters, claim tallies, daily cap |
 | `POST /api/codes/queue` | `{account, platform, minValue}` → `{queued, remaining}` |
 | `GET /api/codes/due?limit=` | jobs awaiting a tab |
@@ -94,7 +103,7 @@ All `/api/codes/*` routes require `X-Sync-Key` when `SYNC_API_KEY` is set.
   string, not a silent zero).
 - Wager requirements are held but not enforced locally — an ineligible account reports
   `ineligible` per code.
-- Stake caps claims at 10/day per account, UTC midnight. Queueing never exceeds the cap, but a
-  second tab on the same account can double-queue; `(account, code_id)` uniqueness limits the
-  damage to one row.
+- Stake caps claims at 10/day per account, UTC midnight. The API now limits each account's due-job
+  responses to the remaining allowance. Keep one relay tab active per account: simultaneous tabs
+  can race before either reports a successful claim.
 - Shuffle has no code lane yet.
