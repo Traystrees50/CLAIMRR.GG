@@ -124,6 +124,7 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
     <div class="stack">
       <input id="gUser" placeholder="username" autocomplete="username">
       <input id="gPin" placeholder="pin" type="password" inputmode="numeric" autocomplete="current-password">
+      <input id="gSyncKey" placeholder="sync API key (remote first setup)" type="password" autocomplete="off" style="display:none">
       <button class="b g" id="gGo">Continue</button>
     </div>
     <p class="sub" id="gMsg" style="margin:10px 0 0;color:#e5484d"></p>
@@ -435,6 +436,7 @@ async function gate() {
     ? 'Your accounts never leave this machine without these two fields.'
     : 'First run: pick the credentials that unlock this panel from any device on your network.';
   $('gGo').textContent = configured ? 'Sign in' : 'Create';
+  $('gSyncKey').style.display = configured ? 'none' : '';
   return false;
 }
 
@@ -442,11 +444,14 @@ $('gGo').onclick = async () => {
   const user = $('gUser').value.trim();
   const pin = $('gPin').value.trim();
   if (!user || pin.length < 4) return ($('gMsg').textContent = 'username and a 4+ digit pin');
+  if (!configured) H['X-Sync-Key'] = $('gSyncKey').value.trim();
   const r = await fetch('/api/auth/' + (configured ? 'login' : 'setup'), {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user, pin }),
+    method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ user, pin }),
   });
   if (!r.ok) return ($('gMsg').textContent = (await r.json().catch(() => ({}))).error || 'failed');
   $('gMsg').textContent = '';
+  $('gSyncKey').value = '';
+  H['X-Sync-Key'] = '';
   $('gate').classList.remove('on');
   tick();
 };
