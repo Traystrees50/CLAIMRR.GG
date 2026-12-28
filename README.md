@@ -140,7 +140,7 @@ docs/CODES.md               how the code lane works, proven vs unproven
 - Shuffle has no code lane yet — same for the other nine casinos, which stay on the daily/reload lane.
 - `VIP reload`, `Daily $1` and `Auto-vault` toggles store their state but are not yet driven by the code engine.
 - The dashboard supports a local loopback setup by default. Cloud deployments must set `HOST=0.0.0.0` and a strong `SYNC_API_KEY`; do not expose the service without it.
-- If a real `.env` file was ever committed or shared, deleting it in a later commit does not revoke its values. Rotate every credential it contained.
+- The existing `.env` configuration is preserved unchanged by this maintenance branch. No tokens, API keys, webhook URLs or credentials are automatically reset, replaced or revoked. If this repository is public, credentials committed to it may be exposed; review access and rotate only when you explicitly choose to do so.
 
 ---
 
