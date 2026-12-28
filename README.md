@@ -135,7 +135,8 @@ Everything is one SQLite file: `data/claimer.db` (WAL mode). Accounts, codes, qu
 
 ```
 server/sync-api.js          panel + API + discovery boot
-lib/discovery.js            feed polling, availability mapping, auto queue, daily cap
+lib/source-collector.js    multi-source polling, source health, auto queue, daily cap
+lib/discovery.js            legacy StakeStats discovery module (retained)
 db/database.js              schema, prepared statements
 dashboard/index.html        the panel
 sc-code-claimer.user.js     relay userscript (code lane)
