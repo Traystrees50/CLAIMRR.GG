@@ -41,6 +41,11 @@ app.get('/api/auth/status', (req, res) => {
 });
 
 app.post('/api/auth/setup', (req, res) => {
+  const ip = (req.ip || '').replace('::ffff:', '');
+  const local = ip === '127.0.0.1' || ip === '::1';
+  if (!local && (!SYNC_API_KEY || req.header('X-Sync-Key') !== SYNC_API_KEY)) {
+    return res.status(401).json({ error: 'sync key required for first-time remote setup' });
+  }
   const st = authState();
   const { user, pin } = req.body || {};
   if (st.configured) return res.status(409).json({ error: 'already configured' });
