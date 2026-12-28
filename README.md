@@ -6,6 +6,14 @@ Nothing here is simulated. Discovery, queueing, the daily cap and result recordi
 
 ---
 
+## No-relay option
+
+The cloud discovery service can run without a browser relay and expose available codes through
+`GET /api/codes/available?platform=stake.us&limit=50` (or `stake.com`). Sign in to the dashboard
+or use the configured sync key, then open Stake's official **Offers** page and redeem a code
+manually. This is a notification/listing path only: it does not perform unattended claims or
+bypass Stake's browser security checks. The existing relay remains optional and unchanged.
+
 ## What you get
 
 - **Panel** at `http://localhost:3080` — Leaked.GG branded: key card, automation toggles, minimum value, linked accounts, claim history, live codes.
