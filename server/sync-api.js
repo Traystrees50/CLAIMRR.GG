@@ -215,7 +215,9 @@ app.get('/api/codes/available', requireSyncKey, (req, res) => {
   });
 });
 
-app.get('/api/codes/sources', requireSyncKey, (_req, res) => {\n  res.json({ sources: discoveryStats().sources || [] });\n});\n\napp.get('/api/codes/status', (_req, res) => {
+app.get('/api/codes/sources', requireSyncKey, (_req, res) => {\n  res.json({ sources: discoveryStats().sources || [] });\n});
+
+app.get('/api/codes/status', (_req, res) => {
   res.json({ discovery: discoveryStats(), claims: claimStats(), cap: MAX_CLAIMS_PER_DAY });
 });
 
