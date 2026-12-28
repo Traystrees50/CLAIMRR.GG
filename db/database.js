@@ -175,12 +175,13 @@ const stmtUpsertCode = db.prepare(`
   VALUES (@platform, @code, @value, @wager, @tag, @source, @state, CURRENT_TIMESTAMP, @dropped_at)
   ON CONFLICT(platform, code) DO UPDATE SET
     state = excluded.state, last_seen = CURRENT_TIMESTAMP,
-    value = COALESCE(excluded.value, codes.value), wager = COALESCE(excluded.wager, codes.wager)
+    value = COALESCE(excluded.value, codes.value), wager = COALESCE(excluded.wager, codes.wager),
+    source = COALESCE(excluded.source, codes.source)
 `);
 const stmtAvailable = db.prepare(`
   SELECT id, platform, code, value, wager FROM codes
   WHERE platform = ? AND state = 'available'
-    AND code NOT IN (SELECT c.code FROM code_claims cc JOIN codes c ON c.id = cc.code_id WHERE cc.account = ? AND cc.state IN ('claimed','already','queued','sending'))
+    AND id NOT IN (SELECT code_id FROM code_claims WHERE account = ? AND state IN ('claimed','already','queued','sending'))
   ORDER BY value DESC, dropped_at DESC LIMIT ?
 `);
 const stmtListAvailable = db.prepare(`
