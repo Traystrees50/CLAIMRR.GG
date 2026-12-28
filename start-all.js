@@ -35,9 +35,8 @@ function shutdown(signal) {
     if (!child.killed) child.kill(signal);
   }
   const forceStop = setTimeout(() => {
-    for (const child of children) {
-      if (!child.killed) child.kill('SIGKILL');
-    }
+    // ChildProcess.killed only means a signal was sent, not that it exited.
+    for (const child of children) child.kill('SIGKILL');
   }, 10000);
   forceStop.unref();
 }
