@@ -248,6 +248,22 @@ td.val{font-family:var(--mono);color:var(--ok);font-variant-numeric:tabular-nums
       <table><thead><tr><th>Code</th><th>Value</th><th>State</th></tr></thead><tbody id="liveRows"></tbody></table>
       <div class="empty" id="liveEmpty">No codes in the feed right now.</div>
     </div>
+    <div class="card">
+      <h2>No-relay code list <span class="counter" id="availableCount">0 available</span></h2>
+      <div class="body">
+        <div class="inline" style="padding:8px 0">
+          <select id="availablePlatform" aria-label="Platform" style="max-width:150px">
+            <option value="">All platforms</option>
+            <option value="stake.us">Stake.us</option>
+            <option value="stake.com">Stake.com</option>
+          </select>
+          <button class="b" id="availableRefresh">Refresh codes</button>
+        </div>
+        <p class="muted" style="font-size:11.5px;margin:4px 0 10px">Cloud discovery only. Copy a code, then redeem it yourself on Stake's official Offers page. This does not automatically claim codes.</p>
+        <table><thead><tr><th>Code</th><th>Platform</th><th>Value</th><th></th></tr></thead><tbody id="availableRows"></tbody></table>
+        <div class="empty" id="availableEmpty">Loading available codes…</div>
+      </div>
+    </div>
   </section>
 
   <section class="sect" id="tab-install">
@@ -376,6 +392,35 @@ async function loadCodes() {
   $('liveEmpty').hidden = list.length > 0;
 }
 
+async function loadAvailableCodes() {
+  const platform = $('availablePlatform').value;
+  const query = new URLSearchParams({ limit: '100' });
+  if (platform) query.set('platform', platform);
+  const data = await get('/api/codes/available?' + query.toString()).catch(() => null);
+  const rows = data?.codes || [];
+  $('availableCount').textContent = rows.length + ' available';
+  $('availableEmpty').hidden = rows.length > 0;
+  $('availableEmpty').textContent = data ? 'No currently available codes for this filter.' : 'Could not load codes. Check dashboard sign-in and API connection.';
+  $('availableRows').innerHTML = rows.map((r) => `<tr>
+    <td class="code">${esc(r.code)}</td>
+    <td class="mono muted">${esc(r.platform)}</td>
+    <td class="val">${money(r.value)}</td>
+    <td><button class="b" data-copy-code="${esc(r.code)}" style="padding:4px 8px;font-size:11px">Copy</button></td>
+  </tr>`).join('');
+  document.querySelectorAll('[data-copy-code]').forEach((button) => {
+    button.onclick = async () => {
+      const code = button.dataset.copyCode;
+      try {
+        await navigator.clipboard.writeText(code);
+        button.textContent = 'Copied';
+      } catch (_) {
+        button.textContent = 'Copy unavailable';
+      }
+      setTimeout(() => { button.textContent = 'Copy'; }, 1500);
+    };
+  });
+}
+
 async function loadHistory() {
   const { rows } = await get('/api/codes/history?limit=60').catch(() => ({ rows: [] }));
   const list = (rows || []).filter((r) => !hideInvalid || r.state === 'claimed' || r.state === 'ineligible');
@@ -423,6 +468,8 @@ $('minSave').onclick = () => send('PATCH', '/api/settings', { minValue: Number($
   $(id).onchange = () => send('PATCH', '/api/settings', { [key]: $(id).checked });
 });
 $('hideInvalid').onchange = (e) => { hideInvalid = e.target.checked; loadHistory(); };
+$('availableRefresh').onclick = loadAvailableCodes;
+$('availablePlatform').onchange = loadAvailableCodes;
 
 let configured = false;
 
@@ -513,6 +560,7 @@ async function tick() {
   await loadAccounts();
   renderProfile(window.__rows || []);
   await loadCodes();
+  await loadAvailableCodes();
   await loadHistory();
 }
 $('refresh').onclick = () => { tick(); $('refresh').textContent = 'Refreshed'; setTimeout(() => ($('refresh').textContent = 'Refresh'), 1200); };
