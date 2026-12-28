@@ -47,7 +47,7 @@ Nothing here is simulated. Discovery, queueing, the daily cap and result recordi
    node server/sync-api.js
    ```
    Expect `[SYNC-API] Listening on http://127.0.0.1:3080`. The API binds to loopback by default. For cloud hosting, set `HOST=0.0.0.0` and a strong `SYNC_API_KEY`.
-7. Open http://localhost:3080. The badge must read **api online**. Give the codes panel a minute — a couple of dozen real codes should appear.
+7. Open the dashboard. For local loopback setup, create your username and PIN normally. For the first remote/cloud setup, enter the existing `SYNC_API_KEY` in the sync-key field along with your username and PIN; the key is used only for that request and is not saved by the dashboard. After setup, the signed-in dashboard session is accepted. Keep the key configured in the host secret manager for relay/API clients.
 
 ---
 
