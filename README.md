@@ -6,6 +6,20 @@ Nothing here is simulated. Discovery, queueing, the daily cap and result recordi
 
 ---
 
+## Multi-source discovery
+
+The discovery collector keeps the existing StakeStats feed and adds public Telegram previews for the official Stake.com channels (main, Daily Drops, Live Challenges, High Rollers), Stake.us (main and Daily Drops), and CodeStats.gg's public Telegram channel (@codestats2). It also reads the public CodeStats.gg live site. Public Telegram previews are read from `t.me/s/<channel>`; no Telegram login, personal session, bot token, or private-channel access is used.
+
+The dashboard's **Discovery sources** panel shows each source's latest success, errors, and code count. A failed source is reported as an error rather than silently counted as a successful empty response. Codes are normalized and deduplicated by platform + code in the existing database. Source attribution is updated when a code is seen again.
+
+### Public social feeds and OCR
+
+X and Instagram do not provide a stable anonymous public feed interface for this server. To include those posts, configure accessible public RSS/Atom bridge URLs in `SOCIAL_FEED_URLS` as comma-separated `name=https://...` entries (for example `x=https://...`). The dashboard shows these sources as WAITING until configured. The collector does not bypass login walls, platform rate limits, or anti-bot checks.
+
+Telegram image OCR is optional. Install `tesseract.js` with `npm install tesseract.js`, set `OCR_ENABLED=true`, and restart the service. The collector only downloads public image media up to 5 MB and attempts OCR locally; unsupported video, oversized media, failed OCR, or hidden/private content is not treated as successfully scanned. The source health panel reports errors. OCR is best-effort and may miss stylized or low-resolution codes.
+
+Polling defaults to every 60 seconds (minimum 30 seconds). Respect source terms and back off on HTTP errors. This collector only discovers and lists codes; it does not make server-side Stake redemption requests. The existing browser relay and claim workflow are unchanged.
+
 ## No-relay option
 
 The cloud discovery service can run without a browser relay and expose available codes through
