@@ -41,7 +41,7 @@ Nothing here is simulated. Discovery, queueing, the daily cap and result recordi
    ```
    copy .env.example .env
    ```
-5. Leave `SYNC_API_KEY=*** empty. The panel is local-only and needs no key; set one only if you expose the port. Clear `PROXY_URL=` too unless you actually run a proxy.
+5. For local use, leave `HOST=127.0.0.1` and `SYNC_API_KEY` empty. For cloud use, set `HOST=0.0.0.0` and configure a strong `SYNC_API_KEY` in the host's secret manager before starting.
 6. Start it:
    ```
    node server/sync-api.js
@@ -124,7 +124,7 @@ docs/CODES.md               how the code lane works, proven vs unproven
 | Symptom | Cause | Fix |
 |---|---|---|
 | `Cannot GET /` | old copy without the dashboard | pull the latest, restart |
-| Badge `key required` | `.env` has a key and the page has none | blank `SYNC_API_KEY`, restart |
+| Remote API returns `401` | Remote requests need a valid `X-Sync-Key` or signed-in dashboard session | Configure the key in the client/host environment and sign in |
 | Badge `api unreachable` | server not running | `node server/sync-api.js` |
 | Codes list empty for minutes | feed throttling or no drops | check for `feed error` on the panel |
 | Relay logs `no account token yet` | tab not logged in, or capture blocked | log in, press **grab**, or paste the token |
@@ -139,7 +139,8 @@ docs/CODES.md               how the code lane works, proven vs unproven
 - Claim execution needs a live logged-in tab. There is no headless path that survives Cloudflare today.
 - Shuffle has no code lane yet — same for the other nine casinos, which stay on the daily/reload lane.
 - `VIP reload`, `Daily $1` and `Auto-vault` toggles store their state but are not yet driven by the code engine.
-- No login on the panel; it is a local tool. Do not expose port 3080 publicly without setting `SYNC_API_KEY`.
+- The dashboard supports a local loopback setup by default. Cloud deployments must set `HOST=0.0.0.0` and a strong `SYNC_API_KEY`; do not expose the service without it.
+- If a real `.env` file was ever committed or shared, deleting it in a later commit does not revoke its values. Rotate every credential it contained.
 
 ---
 
