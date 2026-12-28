@@ -73,6 +73,8 @@ app.post('/api/auth/logout', (req, res) => {
 });
 
 app.post('/api/auth/pin', (req, res) => {
+  if (!authState().configured) return res.status(409).json({ error: 'not configured' });
+  if (!hasSession(req.cookies[COOKIE])) return res.status(401).json({ error: 'sign in required' });
   const { pin } = req.body || {};
   if (!pin || String(pin).length < 4) return res.status(400).json({ error: '4+ digits' });
   setSettings({ pinHash: sha(pin) });
