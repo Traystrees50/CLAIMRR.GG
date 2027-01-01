@@ -6,23 +6,18 @@ import { getAllCooldowns, upsertCooldown, insertLog } from '../db/database.js';
 import { humanDelay, getCooldownJitterMs, shuffleArray, fetchWithBackoff } from '../utils/jitter.js';
 import { attachTokenInterceptor, extractBrowserStorageToken } from '../utils/token-manager.js';
 import { detectCaptcha, waitForCloudflareInterstitial, solveCaptchaIfConfigured } from '../utils/captcha-solver.js';
+import { PLATFORM_ADAPTERS } from '../lib/platform-adapters.js';
 
 const USER_DATA_DIR = path.resolve('./data/chrome-profile-data');
 const DISCORD_WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL || '';
 const PROXY_URL = process.env.PROXY_URL || '';
 
-const SITES = [
-  { key: 'stake_us', name: 'Stake.us', url: 'https://stake.us/?tab=dailyBonus&modal=wallet', hours: 24 },
-  { key: 'shuffle_us', name: 'Shuffle.us', url: 'https://shuffle.us/vip-program', hours: 24 },
-  { key: 'myprize_us', name: 'MyPrize.us', url: 'https://myprize.us/rewards', hours: 24 },
-  { key: 'rainbet_us', name: 'Rainbet.us', url: 'https://rainbet.us/', hours: 24 },
-  { key: 'rainbet_com', name: 'Rainbet.com', url: 'https://rainbet.com/', hours: 8 },
-  { key: 'crowncoins', name: 'Crown Coins', url: 'https://crowncoinscasino.com/', hours: 24 },
-  { key: 'modo', name: 'Modo.us', url: 'https://modo.us/', hours: 24 },
-  { key: 'pulsz', name: 'Pulsz', url: 'https://www.pulsz.com/', hours: 24 },
-  { key: 'lonestar', name: 'LoneStar', url: 'https://lonestarcasino.com/', hours: 24 },
-  { key: 'realprize', name: 'RealPrize', url: 'https://realprize.com/', hours: 24 },
-];
+const SITES = PLATFORM_ADAPTERS.map((adapter) => ({
+  key: adapter.id,
+  name: adapter.name,
+  url: adapter.url,
+  hours: adapter.hours,
+}));
 
 async function sendDiscordWebhook(title, description, color = 0x10b981) {
   if (!DISCORD_WEBHOOK_URL) return;
@@ -162,7 +157,7 @@ async function runWorkerSweepInternal() {
       );
 
   if (dueSites.length === 0) {
-    console.log('[WORKER] All 10 platforms are currently cooling down.');
+    console.log('[WORKER] All 13 platforms are currently cooling down.');
     return;
   }
 
@@ -180,7 +175,7 @@ async function runWorkerSweepInternal() {
   const context = await chromium.launchPersistentContext(USER_DATA_DIR, launchOpts);
 
   if (isLoginMode) {
-    console.log('[LOGIN MODE] Opening all 10 sites. Sign in to each account, then close the browser window.');
+    console.log('[LOGIN MODE] Opening all 13 sites. Sign in to each account, then close the browser window.');
     for (const site of SITES) {
       const p = await context.newPage();
       attachTokenInterceptor(p, site.key);

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#090b18"/><stop offset="1" stop-color="#21102b"/></linearGradient>
+    <linearGradient id="text" x2="1"><stop stop-color="#39ff88"/><stop offset=".65" stop-color="#b34cff"/><stop offset="1" stop-color="#34b7ff"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="256" fill="url(#bg)" stroke="#39ff88" stroke-width="18"/>
+  <circle cx="256" cy="248" r="150" fill="none" stroke="#b34cff" stroke-width="10" stroke-dasharray="18 14" opacity=".7"/>
+  <text x="256" y="225" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="72" font-weight="900">LEAKED</text>
+  <text x="256" y="300" text-anchor="middle" fill="url(#text)" font-family="Arial,sans-serif" font-size="82" font-weight="900">GG</text>
+  <text x="256" y="374" text-anchor="middle" fill="#39ff88" font-family="Arial,sans-serif" font-size="24" font-weight="800">MONITOR BOT</text>
+</svg>

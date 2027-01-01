@@ -11,16 +11,19 @@ import path from 'path';
 const DB_PATH = process.env.CLAIMER_DB_PATH || path.resolve('./data/claimer.db');
 
 const SITE_LABELS = {
+  stake_com: 'Stake.com',
+  shuffle_com: 'Shuffle.com',
+  rainbet_com: 'Rainbet.com',
+  winna: 'Winna.com',
+  thrill: 'Thrill.com',
+  qzino: 'Qzino',
+  gamba: 'Gamba.com',
+  razed: 'Razed.com',
   stake_us: 'Stake.us',
   shuffle_us: 'Shuffle.us',
-  myprize_us: 'MyPrize.us',
   rainbet_us: 'Rainbet.us',
-  rainbet_com: 'Rainbet.com',
-  crowncoins: 'Crown Coins',
-  modo: 'Modo.us',
-  pulsz: 'Pulsz',
-  lonestar: 'LoneStar',
-  realprize: 'RealPrize',
+  degen: 'Degen',
+  goated: 'Goated',
 };
 
 export function buildDailyStatusPayload() {
@@ -56,7 +59,7 @@ export function buildDailyStatusPayload() {
     const readyCount = readyLines.length;
 
     const embed = new EmbedBuilder()
-      .setTitle('⚡ Smokerz Sektion — 10-Site Daily Bonus Tracker')
+      .setTitle('⚡ LEAKED.GG — 13-Platform Daily Bonus Tracker')
       .setColor(readyCount > 0 ? 0x10b981 : 0x0ea5e9)
       .setDescription(`**${readyCount}/${totalSites}** platforms ready to claim right now.`)
       .addFields(
@@ -71,7 +74,7 @@ export function buildDailyStatusPayload() {
           inline: false,
         }
       )
-      .setFooter({ text: 'Smokerz Sektion • Live SQLite Sync' })
+      .setFooter({ text: 'LEAKED.GG • Live 13-platform SQLite sync' })
       .setTimestamp();
 
     if (alertLines.length > 0) {
@@ -104,7 +107,7 @@ export function buildDailyStatusPayload() {
 
 export const data = new SlashCommandBuilder()
   .setName('daily-status')
-  .setDescription('Check which of the 10 daily bonus platforms are ready vs. cooling down');
+  .setDescription('Check which of the 13 daily bonus platforms are ready vs. cooling down');
 
 export async function execute(interaction) {
   const payload = buildDailyStatusPayload();

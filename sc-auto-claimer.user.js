@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         Smokerz Sektion 10-Site Daily Bonus Auto-Claimer
+// @name         Smokerz Sektion 13-Platform Daily Bonus Auto-Claimer
 // @namespace    https://github.com/Traystrees50
 // @version      4.0.0
 // @description  1-click daily bonus & reload auto-claimer for Stake.us, Shuffle.us, MyPrize, Rainbet (.us/.com), CrownCoins, Modo, Pulsz, LoneStar & RealPrize

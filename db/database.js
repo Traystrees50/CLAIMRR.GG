@@ -273,6 +273,16 @@ export function listAvailableCodes(platform = null, limit = 50) {
   const safeLimit = Math.max(1, Math.min(Number(limit) || 50, 100));
   return stmtListAvailable.all(platform, platform, safeLimit);
 }
+export function recentAvailableCodes(limit = 25) {
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 25, 100));
+  return db.prepare(`
+    SELECT id, platform, code, value, wager, tag, source, first_seen, last_seen
+    FROM codes
+    WHERE state = 'available'
+    ORDER BY last_seen DESC, id DESC
+    LIMIT ?
+  `).all(safeLimit);
+}
 export function claimedToday(account) { return stmtClaimedToday.get(account).n; }
 export function queueClaim(account, platform, codeId) { stmtQueue.run(account, platform, codeId); }
 export function dueClaims(limit = 5, account = null) { return stmtDue.all(account, account, limit); }

@@ -1,5 +1,25 @@
 # LEAKED.GG Cloud Claimer (CLAIMRR.GG)
 
+## 13-platform network
+
+The existing **LEAKED.GG#0534** bot monitors these platforms through dedicated adapters:
+
+1. Stake.com
+2. Shuffle.com
+3. Rainbet.com
+4. Winna.com
+5. Thrill.com
+6. Qzino
+7. Gamba.com
+8. Razed.com
+9. Stake.us
+10. Shuffle.us
+11. Rainbet.us
+12. Degen
+13. Goated
+
+Test announcements are restricted to Discord channel `1575316639820554270`. Production announcements require `ANNOUNCE_CHANNEL_ID`; the existing Discord webhook remains unchanged.
+
 A local claimer for Stake bonus codes. Codes are discovered on the server from a public feed, queued against a hard 10-per-account-per-day limit, and claimed from your own logged-in browser tab — because Stake blocks every server-side GraphQL call with Cloudflare.
 
 Nothing here is simulated. Discovery, queueing, the daily cap and result recording all run for real and are covered below. Claim execution happens in your tab, which is the only place that has a valid session, a Turnstile token and the right TLS fingerprint.
@@ -122,6 +142,8 @@ More tabs = more accounts. Each links separately and is counted separately.
 | `DISCOVERY_SEC` | Feed poll interval, default 60 |
 | `PROXY_URL` | Optional real proxy for the Playwright worker (not the panel URL) |
 | `DISCORD_WEBHOOK_URL` | Optional webhook for the daily worker's notifications |
+| `TEST_CHANNEL_ID` | Isolated bot test channel, default `1575316639820554270` |
+| `ANNOUNCE_CHANNEL_ID` | Optional production announcement channel; test announcements never use this setting |
 
 ---
 
